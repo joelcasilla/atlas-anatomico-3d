@@ -6,17 +6,21 @@ import {
   EyeOff,
   Focus,
   Layers,
+  Stethoscope,
   X,
 } from 'lucide-react';
+import { ANATOMY_SYSTEMS, resolveUiSystemId } from '../data/anatomySpanish';
+import { PATHOLOGIES } from '../data/pathologies';
+import { UI_STRINGS, type AppLang } from '../i18n/translations';
 import {
-  ANATOMY_SYSTEMS,
-  formatSpanishLabel,
-  getClinicalNote,
-  resolveUiSystemId,
-} from '../data/anatomySpanish';
+  formatLocalizedLabel,
+  getLocalizedClinicalNote,
+  getLocalizedSystem,
+} from '../i18n/helpers';
 
 interface InspectorPanelProps {
   catalog: AtlasCatalog;
+  lang: AppLang;
   structureId: string;
   isIsolated: boolean;
   xrayActive: boolean;
@@ -26,12 +30,14 @@ interface InspectorPanelProps {
   onSurroundings: (id: string) => void;
   onHide: (id: string) => void;
   onFocus: (id: string) => void;
+  onOpenSystemPathologies?: (systemId: string) => void;
 }
 
 const SYSTEMS_BY_ID = new Map(ANATOMY_SYSTEMS.map((s) => [s.id, s]));
 
 export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   catalog,
+  lang,
   structureId,
   isIsolated,
   xrayActive,
@@ -41,60 +47,61 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onSurroundings,
   onHide,
   onFocus,
+  onOpenSystemPathologies,
 }) => {
   const node = catalog.index.get(structureId);
   if (!node) return null;
 
+  const ui = UI_STRINGS[lang];
   const enName = catalog.names.label(structureId, 'en');
   const laEntry = catalog.names.entry(structureId, 'la');
   const laName = laEntry?.name ?? null;
-  const esName = formatSpanishLabel(structureId, enName, node.side);
+  const displayName = formatLocalizedLabel(structureId, lang, catalog, node.side, enName);
 
   const ancestors = catalog.index.ancestors(node).reverse();
   const ancestorIds = ancestors.map((a) => a.id);
   const uiSystemId = resolveUiSystemId(structureId, node.system, ancestorIds);
   const sysMeta = SYSTEMS_BY_ID.get(uiSystemId);
-  const clinical = getClinicalNote(
-    structureId,
-    node.system,
-    ancestorIds,
-  );
+  const locSys = sysMeta ? getLocalizedSystem(sysMeta, lang) : null;
+  const clinical = getLocalizedClinicalNote(structureId, node.system, ancestorIds, lang);
 
   const sideLabel =
     node.side === 'left'
-      ? 'Izquierdo'
+      ? ui.sideLeft
       : node.side === 'right'
-        ? 'Derecho'
+        ? ui.sideRight
         : null;
 
   const children = node.children.slice(0, 40);
 
   return (
-    <aside className="atlas-inspector" aria-label="Inspector anatómico">
+    <aside className="atlas-inspector" aria-label={ui.anatomicalDesc}>
       <div className="inspector-header">
         <div style={{ minWidth: 0 }}>
           <div className="inspector-badges">
-            {sysMeta && (
+            {sysMeta && locSys && (
               <span className="sys-pill">
                 <span
                   className="system-dot"
                   style={{ width: 7, height: 7, backgroundColor: sysMeta.color }}
                 />
-                {sysMeta.shortEs}
+                {locSys.short}
               </span>
             )}
             {sideLabel && <span className="side-pill">{sideLabel}</span>}
           </div>
-          <h2 className="inspector-title">{esName}</h2>
-          {laName && <p className="inspector-latin">{laName}</p>}
-          {enName !== esName && <p className="inspector-en">EN: {enName}</p>}
+          <h2 className="inspector-title">{displayName}</h2>
+          {laName && lang !== 'la' && <p className="inspector-latin">{laName}</p>}
+          {enName !== displayName && lang !== 'en' && (
+            <p className="inspector-en">EN: {enName}</p>
+          )}
         </div>
 
         <button
           type="button"
           className="btn-icon"
           onClick={onClose}
-          aria-label="Cerrar inspector"
+          aria-label={ui.close}
         >
           <X size={16} />
         </button>
@@ -109,7 +116,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             onClick={() => onIsolate(structureId)}
           >
             <Focus size={14} />
-            {isIsolated ? 'Quitar aislamiento' : 'Aislar'}
+            {isIsolated ? ui.exitIsolate : ui.isolate}
           </button>
           <button
             type="button"
@@ -117,7 +124,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             onClick={() => onSurroundings(structureId)}
           >
             <Layers size={14} />
-            {xrayActive ? 'Quitar Rayos X' : 'Entorno Rayos X'}
+            {xrayActive ? ui.exitXray : ui.xraySurroundings}
           </button>
           <button
             type="button"
@@ -125,7 +132,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             onClick={() => onFocus(structureId)}
           >
             <Crosshair size={14} />
-            Enfocar cámara
+            {ui.focusCamera}
           </button>
           <button
             type="button"
@@ -133,17 +140,36 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             onClick={() => onHide(structureId)}
           >
             <EyeOff size={14} />
-            Ocultar capa
+            {ui.hideLayer}
           </button>
         </div>
+
+        {/* Link to System Pathologies */}
+        {onOpenSystemPathologies &&
+          PATHOLOGIES.some((p) => p.systemId === uiSystemId) && (
+            <button
+              type="button"
+              className="action-tile"
+              style={{
+                width: '100%',
+                borderColor: 'rgba(244, 63, 94, 0.36)',
+                background: 'rgba(244, 63, 94, 0.08)',
+                color: '#fecdd3',
+              }}
+              onClick={() => onOpenSystemPathologies(uiSystemId)}
+            >
+              <Stethoscope size={14} />
+              {ui.viewSystemPathologies(locSys?.short ?? '')}
+            </button>
+          )}
 
         {/* Hierarchy Breadcrumbs */}
         {ancestors.length > 0 && (
           <div>
-            <div className="inspector-section-label">Jerarquía anatómica</div>
+            <div className="inspector-section-label">{ui.hierarchy}</div>
             <div className="breadcrumb-list">
               {ancestors.map((anc, idx) => {
-                const ancEs = formatSpanishLabel(anc.id, catalog.names.label(anc.id, 'en'));
+                const ancLabel = formatLocalizedLabel(anc.id, lang, catalog, anc.side);
                 return (
                   <React.Fragment key={anc.id}>
                     {idx > 0 && <ChevronRight size={12} color="#657489" />}
@@ -152,7 +178,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       className="breadcrumb-btn"
                       onClick={() => onSelectStructure(anc.id)}
                     >
-                      {ancEs}
+                      {ancLabel}
                     </button>
                   </React.Fragment>
                 );
@@ -164,15 +190,15 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         {/* Clinical card */}
         <div className="clinical-box">
           <div>
-            <div className="clinical-block-title">Descripción anatómica</div>
+            <div className="clinical-block-title">{ui.anatomicalDesc}</div>
             <p className="clinical-block-text">{clinical.summary}</p>
           </div>
           <div>
-            <div className="clinical-block-title">Función fisiológica</div>
+            <div className="clinical-block-title">{ui.physiologicalFunc}</div>
             <p className="clinical-block-text">{clinical.function}</p>
           </div>
           <div>
-            <div className="clinical-block-title">Relación clínica</div>
+            <div className="clinical-block-title">{ui.clinicalRelation}</div>
             <p className="clinical-block-text">{clinical.clinical}</p>
           </div>
         </div>
@@ -181,12 +207,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         {children.length > 0 && (
           <div>
             <div className="inspector-section-label">
-              Subestructuras ({node.children.length})
+              {ui.substructures(node.children.length)}
             </div>
             <div className="children-list">
               {children.map((child) => {
-                const cEn = catalog.names.label(child.id, 'en');
-                const cEs = formatSpanishLabel(child.id, cEn, child.side);
+                const cLabel = formatLocalizedLabel(child.id, lang, catalog, child.side);
                 return (
                   <button
                     key={child.id}
@@ -201,7 +226,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         textOverflow: 'ellipsis',
                       }}
                     >
-                      {cEs}
+                      {cLabel}
                     </span>
                     <ChevronRight size={13} color="#657489" style={{ flexShrink: 0 }} />
                   </button>
@@ -212,7 +237,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         )}
 
         <div className="inspector-id-footer">
-          ID: {structureId} · Mallas: {catalog.index.subtreeUnits(node, 'default').length}
+          ID: {structureId} · {ui.meshesCount}: {catalog.index.subtreeUnits(node, 'default').length}
         </div>
       </div>
     </aside>

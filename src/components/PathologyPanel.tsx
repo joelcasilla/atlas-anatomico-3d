@@ -1,128 +1,449 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import type { AtlasCatalog } from '@authorod/svitylo-3d-anatomy-atlas/core';
 import {
   AlertCircle,
+  AlertTriangle,
+  Camera,
+  ChevronLeft,
+  ChevronRight,
   Crosshair,
+  ExternalLink,
   Eye,
+  EyeOff,
+  Maximize2,
+  Pause,
+  Play,
   ScanLine,
+  Skull,
   Stethoscope,
   X,
 } from 'lucide-react';
 import type { PathologyEntry } from '../data/pathologies';
+import {
+  getPathologyProgression,
+  type DiseaseStageIndex,
+} from '../data/pathologyProgression';
+import { getClinicalGallery } from '../data/pathologyImages';
 import { ANATOMY_SYSTEMS } from '../data/anatomySpanish';
+import { UI_STRINGS, type AppLang } from '../i18n/translations';
+import { localizePathology } from '../i18n/pathologyTranslations';
+import { formatLocalizedLabel, getLocalizedSystem } from '../i18n/helpers';
 import { PathologyDiagram } from './PathologyDiagram';
 
 interface PathologyPanelProps {
   pathology: PathologyEntry;
+  lang: AppLang;
+  catalog: AtlasCatalog | null;
   onClose: () => void;
   onFocusStructure: (id: string) => void;
   onRefocusPathology: (pathology: PathologyEntry) => void;
 }
 
 const SYSTEMS_BY_ID = new Map(ANATOMY_SYSTEMS.map((s) => [s.id, s]));
+const STAGE_INDICES: DiseaseStageIndex[] = [0, 1, 2, 3];
 
 export const PathologyPanel: React.FC<PathologyPanelProps> = ({
   pathology,
+  lang,
+  catalog,
   onClose,
   onFocusStructure,
   onRefocusPathology,
 }) => {
-  const [viewMode, setViewMode] = useState<'diseased' | 'healthy'>('diseased');
+  const [mediaTab, setMediaTab] = useState<'evolution' | 'real'>('evolution');
+  const [galleryIdx, setGalleryIdx] = useState<number>(0);
+  const [stage, setStage] = useState<DiseaseStageIndex>(2);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [revealedSensitive, setRevealedSensitive] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const lightboxRef = useRef<HTMLDialogElement>(null);
+
+  // Reset stage, gallery index & sensitive blur state when switching pathology
+  useEffect(() => {
+    setStage(2);
+    setGalleryIdx(0);
+    setIsPlaying(false);
+    setRevealedSensitive(false);
+    setLightboxOpen(false);
+  }, [pathology.id]);
+
+  // Reset sensitive reveal when switching between images in gallery
+  useEffect(() => {
+    setRevealedSensitive(false);
+  }, [galleryIdx]);
+
+  // Sync fullscreen clinical lightbox <dialog>
+  useEffect(() => {
+    const dlg = lightboxRef.current;
+    if (!dlg) return;
+    if (lightboxOpen && !dlg.open) dlg.showModal();
+    else if (!lightboxOpen && dlg.open) dlg.close();
+  }, [lightboxOpen]);
+
+  // Auto-play progression simulation from 0 -> 1 -> 2 -> 3
+  useEffect(() => {
+    if (!isPlaying) return;
+    const timer = window.setInterval(() => {
+      setStage((prev) => {
+        if (prev >= 3) {
+          setIsPlaying(false);
+          return 3;
+        }
+        return (prev + 1) as DiseaseStageIndex;
+      });
+    }, 1800);
+    return () => window.clearInterval(timer);
+  }, [isPlaying]);
+
+  const ui = UI_STRINGS[lang];
+  const loc = localizePathology(pathology, lang);
+  const progression = getPathologyProgression(pathology.id, lang);
+  const currentStage = progression.stages[stage];
+  const gallery = getClinicalGallery(pathology.id, lang);
+  const safeIdx = gallery.length > 0 ? Math.min(galleryIdx, gallery.length - 1) : 0;
+  const clinicalImg = gallery[safeIdx] ?? null;
+  const hasMultipleImages = gallery.length > 1;
   const sysMeta = SYSTEMS_BY_ID.get(pathology.systemId);
+  const locSys = sysMeta ? getLocalizedSystem(sysMeta, lang) : null;
+
+  const isBlurred = Boolean(clinicalImg?.sensitive && !revealedSensitive);
+
+  const stepGallery = (delta: number) => {
+    if (!gallery.length) return;
+    setGalleryIdx((prev) => (prev + delta + gallery.length) % gallery.length);
+  };
+
+  const handleTogglePlay = () => {
+    if (isPlaying) {
+      setIsPlaying(false);
+    } else {
+      setMediaTab('evolution');
+      setStage(0);
+      setIsPlaying(true);
+    }
+  };
 
   return (
-    <aside className="atlas-inspector pathology-inspector" aria-label="Panel visual de patología">
+    <aside className="atlas-inspector pathology-inspector" aria-label={loc.name}>
       <div className="inspector-header">
         <div style={{ minWidth: 0 }}>
           <div className="inspector-badges">
-            {sysMeta && (
+            {sysMeta && locSys && (
               <span className="sys-pill">
                 <span
                   className="system-dot"
                   style={{ width: 7, height: 7, backgroundColor: sysMeta.color }}
                 />
-                {sysMeta.shortEs}
+                {locSys.short}
               </span>
             )}
-            <span className="pathology-sev-pill">{pathology.severity}</span>
-            <span className="pathology-icd-pill">CIE-11: {pathology.icd11}</span>
+            <span className="pathology-sev-pill">{ui.severityMap[pathology.severity]}</span>
+            <span className="pathology-icd-pill">ICD-11: {pathology.icd11}</span>
           </div>
-          <h2 className="inspector-title">{pathology.name}</h2>
-          <p className="pathology-tagline">{pathology.tagline}</p>
+          <h2 className="inspector-title">{loc.name}</h2>
+          <p className="pathology-tagline">{loc.tagline}</p>
         </div>
 
         <button
           type="button"
           className="btn-icon"
           onClick={onClose}
-          aria-label="Cerrar panel de patología"
+          aria-label={ui.close}
         >
           <X size={16} />
         </button>
       </div>
 
       <div className="inspector-scroll">
-        {/* Interactive Sano vs Con Patología Visual Plate */}
-        <div className="pathology-visual-card">
+        {/* Visual Card with Switcher: 4-Stage Evolution vs Real Clinical Multi-Image Gallery */}
+        <div
+          className={`pathology-visual-card ${
+            mediaTab === 'evolution' ? `stage-card-${stage}` : ''
+          }`}
+        >
           <div className="pathology-visual-head">
-            <span className="pathology-visual-label">
-              <Eye size={13} />
-              Cómo se ve el tejido
-            </span>
-            <div className="pathology-mode-switch" role="tablist" aria-label="Comparar sano vs afectado">
+            <div className="media-tab-switch" role="tablist">
               <button
                 type="button"
                 role="tab"
-                aria-selected={viewMode === 'healthy'}
-                className={`mode-pill ${viewMode === 'healthy' ? 'active-healthy' : ''}`}
-                onClick={() => setViewMode('healthy')}
+                aria-selected={mediaTab === 'evolution'}
+                className={`media-tab-btn ${mediaTab === 'evolution' ? 'active' : ''}`}
+                onClick={() => setMediaTab('evolution')}
               >
-                Sano
+                <Eye size={12} />
+                {ui.tabEvolutionView}
               </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={viewMode === 'diseased'}
-                className={`mode-pill ${viewMode === 'diseased' ? 'active-sick' : ''}`}
-                onClick={() => setViewMode('diseased')}
-              >
-                Afectado
-              </button>
+              {gallery.length > 0 && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mediaTab === 'real'}
+                  className={`media-tab-btn ${mediaTab === 'real' ? 'active' : ''}`}
+                  onClick={() => {
+                    setIsPlaying(false);
+                    setMediaTab('real');
+                  }}
+                >
+                  <Camera size={12} />
+                  {ui.tabRealImageView}
+                  {gallery.length > 1 && (
+                    <span className="gallery-count-badge">{gallery.length}</span>
+                  )}
+                </button>
+              )}
             </div>
+
+            {mediaTab === 'evolution' ? (
+              <button
+                type="button"
+                className={`sim-play-btn ${isPlaying ? 'playing' : ''}`}
+                onClick={handleTogglePlay}
+              >
+                {isPlaying ? <Pause size={11} /> : <Play size={11} />}
+                {isPlaying ? ui.pauseEvolution : ui.playEvolution}
+              </button>
+            ) : (
+              clinicalImg && (
+                <button
+                  type="button"
+                  className="sim-play-btn"
+                  onClick={() => {
+                    if (isBlurred) setRevealedSensitive(true);
+                    setLightboxOpen(true);
+                  }}
+                  title={ui.expandImage}
+                >
+                  <Maximize2 size={11} />
+                  {ui.expandImage}
+                </button>
+              )
+            )}
           </div>
 
-          <PathologyDiagram kind={pathology.diagramKind} mode={viewMode} />
+          {mediaTab === 'evolution' ? (
+            <>
+              {/* 4-Stage Selector Bar */}
+              <div className="stage-stepper" role="tablist" aria-label={ui.evolutionTitle}>
+                {STAGE_INDICES.map((idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    role="tab"
+                    aria-selected={stage === idx}
+                    className={`stage-step-btn step-${idx} ${stage === idx ? 'active' : ''}`}
+                    onClick={() => {
+                      setIsPlaying(false);
+                      setStage(idx);
+                    }}
+                  >
+                    <span className="stage-step-dot" />
+                    <span>{ui.stageShort[idx]}</span>
+                  </button>
+                ))}
+              </div>
 
-          <div className="pathology-visual-caption">
-            <strong>
-              {viewMode === 'diseased'
-                ? pathology.healthyVsDiseased.diseasedLabel
-                : pathology.healthyVsDiseased.healthyLabel}
-            </strong>
-            <span>
-              {viewMode === 'diseased'
-                ? pathology.healthyVsDiseased.diseasedCaption
-                : pathology.healthyVsDiseased.healthyCaption}
-            </span>
+              <PathologyDiagram
+                kind={pathology.diagramKind}
+                stage={stage}
+                stageBadge={currentStage.diagramBadge}
+                lang={lang}
+              />
+
+              {/* Selected Stage Live Breakdown */}
+              <div className="stage-detail-box">
+                <div className="stage-detail-meta">
+                  <span className={`rev-pill rev-${currentStage.reversibility}`}>
+                    {ui.reversibilityMap[currentStage.reversibility]}
+                  </span>
+                  <span className="stage-timeframe">{currentStage.timeframe}</span>
+                </div>
+                <strong className="stage-detail-title">{currentStage.title}</strong>
+                <p className="stage-detail-text">{currentStage.mechanism}</p>
+              </div>
+            </>
+          ) : (
+            clinicalImg && (
+              <div className="real-scan-container">
+                <div className="real-scan-frame">
+                  <img
+                    src={clinicalImg.src}
+                    alt={`${loc.name} — ${clinicalImg.modality}`}
+                    className={`real-scan-img ${isBlurred ? 'blurred' : ''}`}
+                    onClick={() => {
+                      if (isBlurred) setRevealedSensitive(true);
+                      else setLightboxOpen(true);
+                    }}
+                  />
+                  <span className="real-scan-modality">{clinicalImg.modality}</span>
+
+                  {hasMultipleImages && (
+                    <>
+                      <span className="real-scan-counter">
+                        {safeIdx + 1} / {gallery.length}
+                      </span>
+                      <button
+                        type="button"
+                        className="gallery-nav-btn prev"
+                        aria-label="Previous image"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          stepGallery(-1);
+                        }}
+                      >
+                        <ChevronLeft size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        className="gallery-nav-btn next"
+                        aria-label="Next image"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          stepGallery(1);
+                        }}
+                      >
+                        <ChevronRight size={15} />
+                      </button>
+                    </>
+                  )}
+
+                  {clinicalImg.sensitive && revealedSensitive && (
+                    <button
+                      type="button"
+                      className="real-scan-blur-toggle"
+                      onClick={() => setRevealedSensitive(false)}
+                    >
+                      <EyeOff size={11} />
+                      {ui.blurImageBtn}
+                    </button>
+                  )}
+
+                  {isBlurred && (
+                    <div className="real-scan-shield">
+                      <span>{ui.sensitiveWarning}</span>
+                      <button
+                        type="button"
+                        className="real-scan-reveal-btn"
+                        onClick={() => setRevealedSensitive(true)}
+                      >
+                        <Eye size={13} />
+                        {ui.revealImageBtn}
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Multi-image thumbnail / modality switcher */}
+                {hasMultipleImages && (
+                  <div className="gallery-thumbs" role="tablist">
+                    {gallery.map((item, idx) => (
+                      <button
+                        key={item.src}
+                        type="button"
+                        role="tab"
+                        aria-selected={safeIdx === idx}
+                        className={`gallery-thumb-btn ${safeIdx === idx ? 'active' : ''}`}
+                        onClick={() => setGalleryIdx(idx)}
+                      >
+                        <img
+                          src={item.src}
+                          alt={item.modality}
+                          className={`gallery-thumb-img ${item.sensitive ? 'blurred-sm' : ''}`}
+                        />
+                        <span className="gallery-thumb-label">{item.modality}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <p className="real-scan-caption">{clinicalImg.caption}</p>
+
+                <div className="real-scan-credit">
+                  <span>
+                    {ui.sourceAttribution}: {clinicalImg.author} · {clinicalImg.license}
+                  </span>
+                  <a
+                    href={clinicalImg.sourceUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label="Wikimedia Commons"
+                  >
+                    <ExternalLink size={11} />
+                  </a>
+                </div>
+              </div>
+            )
+          )}
+        </div>
+
+        {/* Irreversible Point & Possible Final Outcome Card */}
+        <div className={`terminal-outcome-card ${stage === 3 ? 'highlighted' : ''}`}>
+          <div className="terminal-block">
+            <div className="terminal-title">
+              <AlertTriangle size={13} />
+              {ui.pointOfNoReturn}
+            </div>
+            <p className="terminal-text">{progression.irreversiblePoint}</p>
           </div>
+
+          <div className="terminal-divider" />
+
+          <div className="terminal-block">
+            <div className="terminal-title terminal-title-critical">
+              <Skull size={13} />
+              {ui.possibleFinalOutcome}
+            </div>
+            <p className="terminal-text">{progression.possibleFinalOutcome}</p>
+          </div>
+        </div>
+
+        {/* Compact Interactive 4-Step Evolution Timeline */}
+        <div className="evolution-timeline">
+          {progression.stages.map((stItem) => (
+            <button
+              key={stItem.stage}
+              type="button"
+              className={`timeline-node node-${stItem.stage} ${
+                mediaTab === 'evolution' && stage === stItem.stage ? 'active' : ''
+              }`}
+              onClick={() => {
+                setIsPlaying(false);
+                setMediaTab('evolution');
+                setStage(stItem.stage);
+              }}
+            >
+              <span className="timeline-bullet" />
+              <div className="timeline-body">
+                <div className="timeline-head">
+                  <span className="timeline-name">{stItem.title}</span>
+                  <span className="timeline-time">{stItem.timeframe}</span>
+                </div>
+              </div>
+            </button>
+          ))}
         </div>
 
         {/* 3D Affected Structures */}
         <div>
-          <div className="inspector-section-label">
-            Estructuras 3D afectadas (clic para enfocar)
-          </div>
+          <div className="inspector-section-label">{ui.affectedStructuresTitle}</div>
           <div className="organ-chips">
-            {pathology.affectedStructures.map((st) => (
-              <button
-                key={st.id}
-                type="button"
-                className="organ-chip pathology-target-chip"
-                onClick={() => onFocusStructure(st.id)}
-              >
-                <Crosshair size={11} />
-                {st.label}
-              </button>
-            ))}
+            {pathology.affectedStructures.map((st) => {
+              const node = catalog?.index.get(st.id);
+              const label =
+                lang === 'es'
+                  ? st.label
+                  : formatLocalizedLabel(st.id, lang, catalog, node?.side);
+              return (
+                <button
+                  key={st.id}
+                  type="button"
+                  className="organ-chip pathology-target-chip"
+                  onClick={() => onFocusStructure(st.id)}
+                >
+                  <Crosshair size={11} />
+                  {label}
+                </button>
+              );
+            })}
           </div>
           <button
             type="button"
@@ -131,7 +452,7 @@ export const PathologyPanel: React.FC<PathologyPanelProps> = ({
             onClick={() => onRefocusPathology(pathology)}
           >
             <Crosshair size={14} />
-            Recentrar vista 3D de la patología
+            {ui.recenterPathology}
           </button>
         </div>
 
@@ -140,10 +461,10 @@ export const PathologyPanel: React.FC<PathologyPanelProps> = ({
           <div>
             <div className="clinical-block-title">
               <AlertCircle size={12} style={{ display: 'inline', marginRight: 5, verticalAlign: -1 }} />
-              Signos visibles en el órgano
+              {ui.visibleSigns}
             </div>
             <ul className="pathology-bullets">
-              {pathology.visualChanges.map((item, i) => (
+              {loc.visualChanges.map((item, i) => (
                 <li key={i}>{item}</li>
               ))}
             </ul>
@@ -152,9 +473,9 @@ export const PathologyPanel: React.FC<PathologyPanelProps> = ({
           <div>
             <div className="clinical-block-title">
               <ScanLine size={12} style={{ display: 'inline', marginRight: 5, verticalAlign: -1 }} />
-              Cómo se observa en imagen médica
+              {ui.medicalImaging}
             </div>
-            <p className="clinical-block-text">{pathology.imagingAppearance}</p>
+            <p className="clinical-block-text">{loc.imagingAppearance}</p>
           </div>
         </div>
 
@@ -162,10 +483,10 @@ export const PathologyPanel: React.FC<PathologyPanelProps> = ({
         <div>
           <div className="inspector-section-label">
             <Stethoscope size={11} style={{ display: 'inline', marginRight: 5, verticalAlign: -1 }} />
-            Síntomas frecuentes
+            {ui.frequentSymptoms}
           </div>
           <div className="symptom-tags">
-            {pathology.symptoms.map((sym) => (
+            {loc.symptoms.map((sym) => (
               <span key={sym} className="symptom-tag">
                 {sym}
               </span>
@@ -173,10 +494,84 @@ export const PathologyPanel: React.FC<PathologyPanelProps> = ({
           </div>
         </div>
 
-        <div className="inspector-id-footer">
-          Contenido visual y clínico de referencia educativa. No sustituye evaluación ni diagnóstico médico profesional.
-        </div>
+        <div className="inspector-id-footer">{ui.educationalDisclaimer}</div>
       </div>
+
+      {/* Fullscreen Clinical Image Gallery Lightbox */}
+      {clinicalImg && (
+        <dialog
+          ref={lightboxRef}
+          className="clinical-lightbox"
+          aria-label={`${loc.name} — ${clinicalImg.modality}`}
+          onCancel={(e) => {
+            e.preventDefault();
+            setLightboxOpen(false);
+          }}
+          onClick={(e) => {
+            if (e.target === lightboxRef.current) setLightboxOpen(false);
+          }}
+        >
+          <div className="lightbox-inner">
+            <div className="lightbox-head">
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                  <span className="real-scan-modality" style={{ position: 'static', display: 'inline-block' }}>
+                    {clinicalImg.modality}
+                  </span>
+                  {hasMultipleImages && (
+                    <span className="pathology-icd-pill">
+                      {safeIdx + 1} / {gallery.length}
+                    </span>
+                  )}
+                </div>
+                <h3 className="lightbox-title">{loc.name}</h3>
+              </div>
+              <button
+                type="button"
+                className="btn-icon"
+                onClick={() => setLightboxOpen(false)}
+                aria-label={ui.close}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="lightbox-img-wrap" style={{ position: 'relative' }}>
+              <img src={clinicalImg.src} alt={loc.name} className="lightbox-img" />
+              {hasMultipleImages && (
+                <>
+                  <button
+                    type="button"
+                    className="gallery-nav-btn prev"
+                    aria-label="Previous image"
+                    onClick={() => stepGallery(-1)}
+                  >
+                    <ChevronLeft size={18} />
+                  </button>
+                  <button
+                    type="button"
+                    className="gallery-nav-btn next"
+                    aria-label="Next image"
+                    onClick={() => stepGallery(1)}
+                  >
+                    <ChevronRight size={18} />
+                  </button>
+                </>
+              )}
+            </div>
+            <p className="real-scan-caption" style={{ fontSize: 13 }}>
+              {clinicalImg.caption}
+            </p>
+            <div className="real-scan-credit">
+              <span>
+                {ui.sourceAttribution}: {clinicalImg.author} · {clinicalImg.license}
+              </span>
+              <a href={clinicalImg.sourceUrl} target="_blank" rel="noreferrer">
+                Wikimedia Commons <ExternalLink size={11} style={{ verticalAlign: -1 }} />
+              </a>
+            </div>
+          </div>
+        </dialog>
+      )}
     </aside>
   );
 };

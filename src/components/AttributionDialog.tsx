@@ -1,13 +1,16 @@
 import React, { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
+import { UI_STRINGS, type AppLang } from '../i18n/translations';
 
 interface AttributionDialogProps {
   open: boolean;
+  lang: AppLang;
   onClose: () => void;
 }
 
-export const AttributionDialog: React.FC<AttributionDialogProps> = ({ open, onClose }) => {
+export const AttributionDialog: React.FC<AttributionDialogProps> = ({ open, lang, onClose }) => {
   const ref = useRef<HTMLDialogElement>(null);
+  const ui = UI_STRINGS[lang];
 
   useEffect(() => {
     const dialog = ref.current;
@@ -23,7 +26,7 @@ export const AttributionDialog: React.FC<AttributionDialogProps> = ({ open, onCl
     <dialog
       ref={ref}
       className="atlas-dialog"
-      aria-label="Créditos, licencias y atajos de teclado"
+      aria-label={ui.helpTitle}
       onCancel={(e) => {
         e.preventDefault();
         onClose();
@@ -34,61 +37,54 @@ export const AttributionDialog: React.FC<AttributionDialogProps> = ({ open, onCl
     >
       <div className="dialog-inner">
         <div className="dialog-head">
-          <h2 className="dialog-title">Atlas Anatómico Humano 3D</h2>
+          <h2 className="dialog-title">{ui.dialogTitle}</h2>
           <button
             type="button"
             className="btn-icon"
             onClick={onClose}
-            aria-label="Cerrar diálogo"
+            aria-label={ui.close}
           >
             <X size={18} />
           </button>
         </div>
 
         <div>
-          <div className="inspector-section-label">Controles 3D y atajos</div>
+          <div className="inspector-section-label">{ui.controlsHeading}</div>
           <div className="shortcut-grid">
             <div className="shortcut-row">
-              <span>Rotar cuerpo</span>
-              <span className="shortcut-key">Arrastrar izq.</span>
+              <span>{ui.ctrlRotate}</span>
+              <span className="shortcut-key">{ui.ctrlRotateKey}</span>
             </div>
             <div className="shortcut-row">
-              <span>Desplazar (Pan)</span>
-              <span className="shortcut-key">Arrastrar der.</span>
+              <span>{ui.ctrlPan}</span>
+              <span className="shortcut-key">{ui.ctrlPanKey}</span>
             </div>
             <div className="shortcut-row">
-              <span>Zoom</span>
-              <span className="shortcut-key">Rueda / Pellizco</span>
+              <span>{ui.ctrlZoom}</span>
+              <span className="shortcut-key">{ui.ctrlZoomKey}</span>
             </div>
             <div className="shortcut-row">
-              <span>Seleccionar órgano</span>
-              <span className="shortcut-key">Clic izquierdo</span>
+              <span>{ui.ctrlSelect}</span>
+              <span className="shortcut-key">{ui.ctrlSelectKey}</span>
             </div>
             <div className="shortcut-row">
-              <span>Buscar estructura</span>
+              <span>{ui.ctrlSearch}</span>
               <span className="shortcut-key">/</span>
             </div>
             <div className="shortcut-row">
-              <span>Limpiar selección</span>
+              <span>{ui.ctrlClear}</span>
               <span className="shortcut-key">Esc</span>
             </div>
           </div>
         </div>
 
         <div className="attribution-note">
-          <strong>Fuentes abiertas y licencias:</strong>
+          <strong>{ui.openSourcesHeading}</strong>
           <br />
-          Motor WebGL2 y catálogo de estructuras basados en{' '}
+          {ui.openSourcesBody}{' '}
           <a href="https://github.com/authorOd/3d-anatomy-atlas" target="_blank" rel="noreferrer">
-            Svitylo 3D Anatomy Atlas
-          </a>{' '}
-          (CPAL-1.0, © authorOd). Geometría 3D derivada del proyecto abierto{' '}
-          <a href="https://github.com/Z-Anatomy/Models-of-human-anatomy" target="_blank" rel="noreferrer">
-            Z-Anatomy
-          </a>{' '}
-          (CC BY-SA 4.0) y <strong>BodyParts3D / Anatomography</strong> (© The Database Center for
-          Life Science, CC BY-SA 2.1 Japan). Uso educativo e informativo; no sustituye diagnóstico
-          médico.
+            GitHub
+          </a>
         </div>
       </div>
     </dialog>

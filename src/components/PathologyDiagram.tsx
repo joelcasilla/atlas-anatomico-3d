@@ -1,13 +1,57 @@
 import React from 'react';
 import type { PathologyDiagramKind } from '../data/pathologies';
+import type { DiseaseStageIndex } from '../data/pathologyProgression';
+import type { AppLang } from '../i18n/translations';
+import { trDiagram } from '../i18n/pathologyTranslations';
 
 interface PathologyDiagramProps {
   kind: PathologyDiagramKind;
-  mode: 'healthy' | 'diseased';
+  stage: DiseaseStageIndex;
+  stageBadge: string;
+  lang: AppLang;
 }
 
-export const PathologyDiagram: React.FC<PathologyDiagramProps> = ({ kind, mode }) => {
-  const isSick = mode === 'diseased';
+const STAGE_STYLES: Record<
+  DiseaseStageIndex,
+  { bg: string; badgeBg: string; badgeStroke: string; badgeText: string }
+> = {
+  0: {
+    bg: '#0f1b2b',
+    badgeBg: 'rgba(14, 42, 62, 0.9)',
+    badgeStroke: 'rgba(56, 189, 248, 0.55)',
+    badgeText: '#bae6fd',
+  },
+  1: {
+    bg: '#231b0e',
+    badgeBg: 'rgba(58, 39, 8, 0.92)',
+    badgeStroke: 'rgba(245, 158, 11, 0.65)',
+    badgeText: '#fde68a',
+  },
+  2: {
+    bg: '#24101a',
+    badgeBg: 'rgba(66, 15, 29, 0.92)',
+    badgeStroke: 'rgba(244, 63, 94, 0.65)',
+    badgeText: '#fecdd3',
+  },
+  3: {
+    bg: '#34070d',
+    badgeBg: 'rgba(92, 8, 16, 0.96)',
+    badgeStroke: 'rgba(239, 68, 68, 0.9)',
+    badgeText: '#fee2e2',
+  },
+};
+
+export const PathologyDiagram: React.FC<PathologyDiagramProps> = ({
+  kind,
+  stage,
+  stageBadge,
+  lang,
+}) => {
+  const isSick = stage >= 2;
+  const isEarly = stage === 1;
+  const isTerminal = stage === 3;
+  const st = STAGE_STYLES[stage];
+  const t = (s: string) => trDiagram(s, lang);
 
   const renderArtwork = () => {
     switch (kind) {
@@ -42,10 +86,10 @@ export const PathologyDiagram: React.FC<PathologyDiagramProps> = ({ kind, mode }
                 />
                 {/* Callout */}
                 <line x1="112" y1="54" x2="150" y2="34" stroke="#facc15" strokeWidth="1" strokeDasharray="3 2" />
-                <text x="154" y="37" fill="#fef08a" fontSize="9.5">Placa lipídica</text>
+                <text x="154" y="37" fill="#fef08a" fontSize="9.5">{t("Placa lipídica")}</text>
                 <line x1="112" y1="80" x2="150" y2="96" stroke="#f87171" strokeWidth="1" strokeDasharray="3 2" />
-                <text x="154" y="99" fill="#fca5a5" fontSize="9.5">Trombo oclusivo</text>
-                <text x="154" y="68" fill="#9aa7b8" fontSize="8.5">Luz reducida &gt;85%</text>
+                <text x="154" y="99" fill="#fca5a5" fontSize="9.5">{t("Trombo oclusivo")}</text>
+                <text x="154" y="68" fill="#9aa7b8" fontSize="8.5">{t("Luz reducida >85%")}</text>
               </>
             ) : (
               <>
@@ -54,8 +98,8 @@ export const PathologyDiagram: React.FC<PathologyDiagramProps> = ({ kind, mode }
                 <ellipse cx="98" cy="75" rx="6" ry="3.5" fill="#ef4444" />
                 <ellipse cx="86" cy="80" rx="5" ry="3" fill="#f87171" />
                 <line x1="118" y1="68" x2="152" y2="56" stroke="#38bdf8" strokeWidth="1" strokeDasharray="3 2" />
-                <text x="155" y="59" fill="#bae6fd" fontSize="9.5">Luz permeable</text>
-                <text x="155" y="75" fill="#9aa7b8" fontSize="8.5">Flujo coronario normal</text>
+                <text x="155" y="59" fill="#bae6fd" fontSize="9.5">{t("Luz permeable")}</text>
+                <text x="155" y="75" fill="#9aa7b8" fontSize="8.5">{t("Flujo coronario normal")}</text>
               </>
             )}
           </g>
@@ -82,16 +126,16 @@ export const PathologyDiagram: React.FC<PathologyDiagramProps> = ({ kind, mode }
                 <path d="M 132 58 C 135 72, 132 86, 122 96 C 116 84, 116 62, 122 50 Z" fill="#b45309" opacity="0.85" />
                 {/* Measurement arrows */}
                 <line x1="62" y1="72" x2="138" y2="72" stroke="#facc15" strokeWidth="1.2" strokeDasharray="3 2" />
-                <text x="148" y="64" fill="#fef08a" fontSize="9.5">Dilatación &gt;5 cm</text>
-                <text x="148" y="80" fill="#fdba74" fontSize="9">Trombo mural</text>
-                <text x="148" y="96" fill="#fca5a5" fontSize="8.5">Pared adelgazada</text>
+                <text x="148" y="64" fill="#fef08a" fontSize="9.5">{t("Dilatación >5 cm")}</text>
+                <text x="148" y="80" fill="#fdba74" fontSize="9">{t("Trombo mural")}</text>
+                <text x="148" y="96" fill="#fca5a5" fontSize="8.5">{t("Pared adelgazada")}</text>
               </>
             ) : (
               <>
                 <rect x="88" y="12" width="24" height="116" rx="4" fill="#7f1d1d" stroke="#dc2626" strokeWidth="4" />
                 <path d="M 100 26 L 100 112" stroke="#fca5a5" strokeWidth="1.5" strokeDasharray="6 4" />
-                <text x="132" y="64" fill="#bae6fd" fontSize="9.5">Calibre ~2 cm</text>
-                <text x="132" y="80" fill="#9aa7b8" fontSize="8.5">Pared elástica paralela</text>
+                <text x="132" y="64" fill="#bae6fd" fontSize="9.5">{t("Calibre ~2 cm")}</text>
+                <text x="132" y="80" fill="#9aa7b8" fontSize="8.5">{t("Pared elástica paralela")}</text>
               </>
             )}
           </g>
@@ -126,16 +170,16 @@ export const PathologyDiagram: React.FC<PathologyDiagramProps> = ({ kind, mode }
                   stroke="#fca5a5"
                   strokeWidth="1.5"
                 />
-                <text x="155" y="40" fill="#fca5a5" fontSize="9.5">Émbolo en silla</text>
-                <text x="155" y="54" fill="#fca5a5" fontSize="9.5">de montar</text>
-                <text x="155" y="74" fill="#9aa7b8" fontSize="8.5">Perfusión bloqueada</text>
+                <text x="155" y="40" fill="#fca5a5" fontSize="9.5">{t("Émbolo en silla")}</text>
+                <text x="155" y="54" fill="#fca5a5" fontSize="9.5">{t("de montar")}</text>
+                <text x="155" y="74" fill="#9aa7b8" fontSize="8.5">{t("Perfusión bloqueada")}</text>
               </>
             ) : (
               <>
                 <path d="M 100 114 L 100 76 L 62 50" fill="none" stroke="#93c5fd" strokeWidth="2" strokeDasharray="4 4" />
                 <path d="M 100 76 L 138 50" fill="none" stroke="#93c5fd" strokeWidth="2" strokeDasharray="4 4" />
-                <text x="158" y="54" fill="#bae6fd" fontSize="9.5">Ramas libres</text>
-                <text x="158" y="70" fill="#9aa7b8" fontSize="8.5">Hematosis normal</text>
+                <text x="158" y="54" fill="#bae6fd" fontSize="9.5">{t("Ramas libres")}</text>
+                <text x="158" y="70" fill="#9aa7b8" fontSize="8.5">{t("Hematosis normal")}</text>
               </>
             )}
           </g>
@@ -167,14 +211,14 @@ export const PathologyDiagram: React.FC<PathologyDiagramProps> = ({ kind, mode }
                 <ellipse cx="136" cy="62" rx="12" ry="15" fill="#dc2626" fillOpacity="0.62" />
                 {/* Clot */}
                 <circle cx="118" cy="65" r="4.5" fill="#991b1b" stroke="#fca5a5" strokeWidth="1.5" />
-                <text x="166" y="48" fill="#fca5a5" fontSize="9.5">Núcleo isquémico</text>
-                <text x="166" y="64" fill="#fef08a" fontSize="9">Zona de penumbra</text>
-                <text x="166" y="82" fill="#9aa7b8" fontSize="8.5">Oclusión ACM</text>
+                <text x="166" y="48" fill="#fca5a5" fontSize="9.5">{t("Núcleo isquémico")}</text>
+                <text x="166" y="64" fill="#fef08a" fontSize="9">{t("Zona de penumbra")}</text>
+                <text x="166" y="82" fill="#9aa7b8" fontSize="8.5">{t("Oclusión ACM")}</text>
               </>
             ) : (
               <>
-                <text x="166" y="62" fill="#bae6fd" fontSize="9.5">Perfusión simétrica</text>
-                <text x="166" y="78" fill="#9aa7b8" fontSize="8.5">Sin edema ni infarto</text>
+                <text x="166" y="62" fill="#bae6fd" fontSize="9.5">{t("Perfusión simétrica")}</text>
+                <text x="166" y="78" fill="#9aa7b8" fontSize="8.5">{t("Sin edema ni infarto")}</text>
               </>
             )}
           </g>
@@ -207,10 +251,10 @@ export const PathologyDiagram: React.FC<PathologyDiagramProps> = ({ kind, mode }
                 <circle cx="134" cy="56" r="3" fill="#facc15" />
                 <circle cx="72" cy="84" r="2.5" fill="#facc15" />
                 <circle cx="128" cy="88" r="2.5" fill="#facc15" />
-                <text x="162" y="44" fill="#e9d5ff" fontSize="9.5">Surcos ensanchados</text>
-                <text x="162" y="62" fill="#facc15" fontSize="9">Placas β-amiloide</text>
-                <text x="162" y="80" fill="#fca5a5" fontSize="9">Ventrículos dilatados</text>
-                <text x="162" y="96" fill="#9aa7b8" fontSize="8.5">Atrofia hipocampal</text>
+                <text x="162" y="44" fill="#e9d5ff" fontSize="9.5">{t("Surcos ensanchados")}</text>
+                <text x="162" y="62" fill="#facc15" fontSize="9">{t("Placas β-amiloide")}</text>
+                <text x="162" y="80" fill="#fca5a5" fontSize="9">{t("Ventrículos dilatados")}</text>
+                <text x="162" y="96" fill="#9aa7b8" fontSize="8.5">{t("Atrofia hipocampal")}</text>
               </>
             ) : (
               <>
@@ -229,8 +273,8 @@ export const PathologyDiagram: React.FC<PathologyDiagramProps> = ({ kind, mode }
                 {/* Compact normal ventricles */}
                 <ellipse cx="92" cy="64" rx="4" ry="9" fill="#06090f" stroke="#64748b" strokeWidth="1" />
                 <ellipse cx="108" cy="64" rx="4" ry="9" fill="#06090f" stroke="#64748b" strokeWidth="1" />
-                <text x="162" y="60" fill="#bae6fd" fontSize="9.5">Corteza plena</text>
-                <text x="162" y="76" fill="#9aa7b8" fontSize="8.5">Hipocampo conservado</text>
+                <text x="162" y="60" fill="#bae6fd" fontSize="9.5">{t("Corteza plena")}</text>
+                <text x="162" y="76" fill="#9aa7b8" fontSize="8.5">{t("Hipocampo conservado")}</text>
               </>
             )}
           </g>
@@ -265,14 +309,14 @@ export const PathologyDiagram: React.FC<PathologyDiagramProps> = ({ kind, mode }
                   strokeWidth="2"
                 />
                 <circle cx="114" cy="102" r="7" fill="#ef4444" fillOpacity="0.45" />
-                <text x="144" y="68" fill="#7dd3fc" fontSize="9.5">Hernia discal</text>
-                <text x="144" y="86" fill="#fca5a5" fontSize="9.5">Raíz comprimida</text>
-                <text x="144" y="102" fill="#9aa7b8" fontSize="8.5">Dolor ciático</text>
+                <text x="144" y="68" fill="#7dd3fc" fontSize="9.5">{t("Hernia discal")}</text>
+                <text x="144" y="86" fill="#fca5a5" fontSize="9.5">{t("Raíz comprimida")}</text>
+                <text x="144" y="102" fill="#9aa7b8" fontSize="8.5">{t("Dolor ciático")}</text>
               </>
             ) : (
               <>
-                <text x="144" y="62" fill="#bae6fd" fontSize="9.5">Núcleo centrado</text>
-                <text x="144" y="80" fill="#fef08a" fontSize="9">Raíces nerviosas libres</text>
+                <text x="144" y="62" fill="#bae6fd" fontSize="9.5">{t("Núcleo centrado")}</text>
+                <text x="144" y="80" fill="#fef08a" fontSize="9">{t("Raíces nerviosas libres")}</text>
               </>
             )}
           </g>
@@ -288,9 +332,9 @@ export const PathologyDiagram: React.FC<PathologyDiagramProps> = ({ kind, mode }
                 {/* Fused giant bullae with broken septa */}
                 <circle cx="90" cy="84" r="40" fill="#1e293b" stroke="#38bdf8" strokeWidth="2.5" />
                 <path d="M 68 62 L 76 70 M 114 66 L 106 74 M 84 114 L 88 102" stroke="#64748b" strokeWidth="2" strokeDasharray="3 3" />
-                <text x="142" y="62" fill="#fca5a5" fontSize="9.5">Tabiques destruidos</text>
-                <text x="142" y="78" fill="#bae6fd" fontSize="9">Bulla enfisematosa</text>
-                <text x="142" y="94" fill="#9aa7b8" fontSize="8.5">Atrapamiento aéreo</text>
+                <text x="142" y="62" fill="#fca5a5" fontSize="9.5">{t("Tabiques destruidos")}</text>
+                <text x="142" y="78" fill="#bae6fd" fontSize="9">{t("Bulla enfisematosa")}</text>
+                <text x="142" y="94" fill="#9aa7b8" fontSize="8.5">{t("Atrapamiento aéreo")}</text>
               </>
             ) : (
               <>
@@ -303,8 +347,8 @@ export const PathologyDiagram: React.FC<PathologyDiagramProps> = ({ kind, mode }
                 ].map(([cx, cy], idx) => (
                   <circle key={idx} cx={cx} cy={cy} r="11" fill="#17253a" stroke="#38bdf8" strokeWidth="2" />
                 ))}
-                <text x="142" y="68" fill="#bae6fd" fontSize="9.5">Alvéolos elásticos</text>
-                <text x="142" y="84" fill="#9aa7b8" fontSize="8.5">Gran superficie de O₂</text>
+                <text x="142" y="68" fill="#bae6fd" fontSize="9.5">{t("Alvéolos elásticos")}</text>
+                <text x="142" y="84" fill="#9aa7b8" fontSize="8.5">{t("Gran superficie de O₂")}</text>
               </>
             )}
           </g>
@@ -326,15 +370,15 @@ export const PathologyDiagram: React.FC<PathologyDiagramProps> = ({ kind, mode }
                 />
                 {/* Mucus plug inside narrowed star lumen */}
                 <circle cx="90" cy="70" r="10" fill="#eab308" fillOpacity="0.9" />
-                <text x="144" y="50" fill="#fda4af" fontSize="9.5">Broncoespasmo</text>
-                <text x="144" y="68" fill="#fef08a" fontSize="9">Tapón de moco</text>
-                <text x="144" y="86" fill="#9aa7b8" fontSize="8.5">Mucosa edematosa</text>
+                <text x="144" y="50" fill="#fda4af" fontSize="9.5">{t("Broncoespasmo")}</text>
+                <text x="144" y="68" fill="#fef08a" fontSize="9">{t("Tapón de moco")}</text>
+                <text x="144" y="86" fill="#9aa7b8" fontSize="8.5">{t("Mucosa edematosa")}</text>
               </>
             ) : (
               <>
                 <circle cx="90" cy="70" r="34" fill="#121a28" stroke="#fda4af" strokeWidth="2" />
-                <text x="148" y="64" fill="#bae6fd" fontSize="9.5">Vía aérea abierta</text>
-                <text x="148" y="80" fill="#9aa7b8" fontSize="8.5">Músculo liso relajado</text>
+                <text x="148" y="64" fill="#bae6fd" fontSize="9.5">{t("Vía aérea abierta")}</text>
+                <text x="148" y="80" fill="#9aa7b8" fontSize="8.5">{t("Músculo liso relajado")}</text>
               </>
             )}
           </g>
@@ -363,14 +407,14 @@ export const PathologyDiagram: React.FC<PathologyDiagramProps> = ({ kind, mode }
                 <circle cx="88" cy="86" r="4" fill="#fef08a" />
                 <circle cx="104" cy="96" r="5" fill="#fef08a" />
                 <circle cx="82" cy="102" r="3.5" fill="#fef08a" />
-                <text x="138" y="68" fill="#fde047" fontSize="9.5">Consolidación lobar</text>
-                <text x="138" y="86" fill="#fdba74" fontSize="9">Exudado alveolar</text>
-                <text x="138" y="102" fill="#9aa7b8" fontSize="8.5">Sin ventilación local</text>
+                <text x="138" y="68" fill="#fde047" fontSize="9.5">{t("Consolidación lobar")}</text>
+                <text x="138" y="86" fill="#fdba74" fontSize="9">{t("Exudado alveolar")}</text>
+                <text x="138" y="102" fill="#9aa7b8" fontSize="8.5">{t("Sin ventilación local")}</text>
               </>
             ) : (
               <>
-                <text x="138" y="66" fill="#bae6fd" fontSize="9.5">Parénquima aireado</text>
-                <text x="138" y="82" fill="#9aa7b8" fontSize="8.5">Alvéolos limpios</text>
+                <text x="138" y="66" fill="#bae6fd" fontSize="9.5">{t("Parénquima aireado")}</text>
+                <text x="138" y="82" fill="#9aa7b8" fontSize="8.5">{t("Alvéolos limpios")}</text>
               </>
             )}
           </g>
@@ -395,14 +439,14 @@ export const PathologyDiagram: React.FC<PathologyDiagramProps> = ({ kind, mode }
                 ].map(([cx, cy], idx) => (
                   <circle key={idx} cx={cx} cy={cy} r="7.5" fill="#b45309" stroke="#fde68a" strokeWidth="1.2" />
                 ))}
-                <text x="150" y="54" fill="#fde68a" fontSize="9.5">Nódulos fibrosos</text>
-                <text x="150" y="72" fill="#fdba74" fontSize="9">Bandas de colágeno</text>
-                <text x="150" y="88" fill="#9aa7b8" fontSize="8.5">Hipertensión portal</text>
+                <text x="150" y="54" fill="#fde68a" fontSize="9.5">{t("Nódulos fibrosos")}</text>
+                <text x="150" y="72" fill="#fdba74" fontSize="9">{t("Bandas de colágeno")}</text>
+                <text x="150" y="88" fill="#9aa7b8" fontSize="8.5">{t("Hipertensión portal")}</text>
               </>
             ) : (
               <>
-                <text x="150" y="62" fill="#bae6fd" fontSize="9.5">Superficie lisa</text>
-                <text x="150" y="78" fill="#9aa7b8" fontSize="8.5">Lobulillos íntegros</text>
+                <text x="150" y="62" fill="#bae6fd" fontSize="9.5">{t("Superficie lisa")}</text>
+                <text x="150" y="78" fill="#9aa7b8" fontSize="8.5">{t("Lobulillos íntegros")}</text>
               </>
             )}
           </g>
@@ -426,16 +470,16 @@ export const PathologyDiagram: React.FC<PathologyDiagramProps> = ({ kind, mode }
                 {/* Acid drops */}
                 <circle cx="96" cy="36" r="3" fill="#a3e635" />
                 <circle cx="92" cy="48" r="2.5" fill="#a3e635" />
-                <text x="164" y="54" fill="#fda4af" fontSize="9.5">Cráter ulceroso</text>
-                <text x="164" y="72" fill="#fef08a" fontSize="9">Base fibrinosa</text>
-                <text x="164" y="90" fill="#a3e635" fontSize="8.5">Erosión ácida</text>
+                <text x="164" y="54" fill="#fda4af" fontSize="9.5">{t("Cráter ulceroso")}</text>
+                <text x="164" y="72" fill="#fef08a" fontSize="9">{t("Base fibrinosa")}</text>
+                <text x="164" y="90" fill="#a3e635" fontSize="8.5">{t("Erosión ácida")}</text>
               </>
             ) : (
               <>
                 <rect x="34" y="48" width="124" height="18" fill="#e11d48" />
                 <rect x="34" y="42" width="124" height="6" rx="3" fill="#38bdf8" fillOpacity="0.65" />
-                <text x="164" y="52" fill="#bae6fd" fontSize="9.5">Barrera mucosa</text>
-                <text x="164" y="70" fill="#9aa7b8" fontSize="8.5">Epitelio continuo</text>
+                <text x="164" y="52" fill="#bae6fd" fontSize="9.5">{t("Barrera mucosa")}</text>
+                <text x="164" y="70" fill="#9aa7b8" fontSize="8.5">{t("Epitelio continuo")}</text>
               </>
             )}
           </g>
@@ -458,14 +502,14 @@ export const PathologyDiagram: React.FC<PathologyDiagramProps> = ({ kind, mode }
                 <polygon points="74,98 84,94 88,106 76,108" fill="#ca8a04" stroke="#fef08a" strokeWidth="1" />
                 {/* Stone impacted in neck */}
                 <circle cx="102" cy="48" r="6" fill="#facc15" stroke="#ef4444" strokeWidth="1.5" />
-                <text x="132" y="52" fill="#fef08a" fontSize="9.5">Lito impactado</text>
-                <text x="132" y="70" fill="#fca5a5" fontSize="9">Pared inflamada</text>
-                <text x="132" y="88" fill="#9aa7b8" fontSize="8.5">Estasis biliar</text>
+                <text x="132" y="52" fill="#fef08a" fontSize="9.5">{t("Lito impactado")}</text>
+                <text x="132" y="70" fill="#fca5a5" fontSize="9">{t("Pared inflamada")}</text>
+                <text x="132" y="88" fill="#9aa7b8" fontSize="8.5">{t("Estasis biliar")}</text>
               </>
             ) : (
               <>
-                <text x="132" y="66" fill="#86efac" fontSize="9.5">Bilis fluida</text>
-                <text x="132" y="82" fill="#9aa7b8" fontSize="8.5">Conducto cístico libre</text>
+                <text x="132" y="66" fill="#86efac" fontSize="9.5">{t("Bilis fluida")}</text>
+                <text x="132" y="82" fill="#9aa7b8" fontSize="8.5">{t("Conducto cístico libre")}</text>
               </>
             )}
           </g>
@@ -497,14 +541,14 @@ export const PathologyDiagram: React.FC<PathologyDiagramProps> = ({ kind, mode }
               <>
                 {/* Jagged oxalate stone lodged in ureter */}
                 <polygon points="110,96 118,92 122,100 116,108 108,104" fill="#facc15" stroke="#fef08a" strokeWidth="1.2" />
-                <text x="130" y="64" fill="#e9d5ff" fontSize="9.5">Hidronefrosis</text>
-                <text x="130" y="96" fill="#fef08a" fontSize="9.5">Cálculo en uréter</text>
-                <text x="130" y="112" fill="#9aa7b8" fontSize="8.5">Obstrucción urinaria</text>
+                <text x="130" y="64" fill="#e9d5ff" fontSize="9.5">{t("Hidronefrosis")}</text>
+                <text x="130" y="96" fill="#fef08a" fontSize="9.5">{t("Cálculo en uréter")}</text>
+                <text x="130" y="112" fill="#9aa7b8" fontSize="8.5">{t("Obstrucción urinaria")}</text>
               </>
             ) : (
               <>
-                <text x="128" y="68" fill="#e9d5ff" fontSize="9.5">Cálices normales</text>
-                <text x="128" y="84" fill="#9aa7b8" fontSize="8.5">Uréter permeable</text>
+                <text x="128" y="68" fill="#e9d5ff" fontSize="9.5">{t("Cálices normales")}</text>
+                <text x="128" y="84" fill="#9aa7b8" fontSize="8.5">{t("Uréter permeable")}</text>
               </>
             )}
           </g>
@@ -526,9 +570,9 @@ export const PathologyDiagram: React.FC<PathologyDiagramProps> = ({ kind, mode }
                   opacity="0.7"
                 />
                 <circle cx="90" cy="70" r="16" fill="#06090f" />
-                <text x="148" y="54" fill="#fef08a" fontSize="9.5">Alta porosidad</text>
-                <text x="148" y="72" fill="#fca5a5" fontSize="9">Trabéculas rotas</text>
-                <text x="148" y="88" fill="#9aa7b8" fontSize="8.5">Riesgo de fractura</text>
+                <text x="148" y="54" fill="#fef08a" fontSize="9.5">{t("Alta porosidad")}</text>
+                <text x="148" y="72" fill="#fca5a5" fontSize="9">{t("Trabéculas rotas")}</text>
+                <text x="148" y="88" fill="#9aa7b8" fontSize="8.5">{t("Riesgo de fractura")}</text>
               </>
             ) : (
               <>
@@ -540,8 +584,8 @@ export const PathologyDiagram: React.FC<PathologyDiagramProps> = ({ kind, mode }
                 ].map(([cx, cy], idx) => (
                   <circle key={idx} cx={cx} cy={cy} r="7.5" fill="#0d121a" stroke="#e5dfd3" strokeWidth="3" />
                 ))}
-                <text x="148" y="64" fill="#e5dfd3" fontSize="9.5">Malla ósea densa</text>
-                <text x="148" y="80" fill="#9aa7b8" fontSize="8.5">Corteza gruesa</text>
+                <text x="148" y="64" fill="#e5dfd3" fontSize="9.5">{t("Malla ósea densa")}</text>
+                <text x="148" y="80" fill="#9aa7b8" fontSize="8.5">{t("Corteza gruesa")}</text>
               </>
             )}
           </g>
@@ -561,17 +605,17 @@ export const PathologyDiagram: React.FC<PathologyDiagramProps> = ({ kind, mode }
                 {/* Marginal osteophyte bone spurs */}
                 <polygon points="120,48 134,54 120,58" fill="#facc15" />
                 <polygon points="124,78 136,74 124,86" fill="#facc15" />
-                <text x="142" y="54" fill="#fca5a5" fontSize="9.5">Cartílago desgastado</text>
-                <text x="142" y="72" fill="#fef08a" fontSize="9">Osteofitos marginales</text>
-                <text x="142" y="90" fill="#9aa7b8" fontSize="8.5">Pinzamiento articular</text>
+                <text x="142" y="54" fill="#fca5a5" fontSize="9.5">{t("Cartílago desgastado")}</text>
+                <text x="142" y="72" fill="#fef08a" fontSize="9">{t("Osteofitos marginales")}</text>
+                <text x="142" y="90" fill="#9aa7b8" fontSize="8.5">{t("Pinzamiento articular")}</text>
               </>
             ) : (
               <>
                 {/* Thick blue hyaline cartilage layers */}
                 <path d="M 60 48 C 60 62, 120 62, 120 48" fill="none" stroke="#38bdf8" strokeWidth="6" strokeLinecap="round" />
                 <path d="M 58 78 L 122 78" stroke="#38bdf8" strokeWidth="6" strokeLinecap="round" />
-                <text x="136" y="64" fill="#bae6fd" fontSize="9.5">Cartílago hialino</text>
-                <text x="136" y="80" fill="#9aa7b8" fontSize="8.5">Espacio conservado</text>
+                <text x="136" y="64" fill="#bae6fd" fontSize="9.5">{t("Cartílago hialino")}</text>
+                <text x="136" y="80" fill="#9aa7b8" fontSize="8.5">{t("Espacio conservado")}</text>
               </>
             )}
           </g>
@@ -594,13 +638,13 @@ export const PathologyDiagram: React.FC<PathologyDiagramProps> = ({ kind, mode }
             {isSick ? (
               <>
                 <ellipse cx="95" cy="68" rx="18" ry="20" fill="#991b1b" fillOpacity="0.82" stroke="#fca5a5" strokeWidth="1.5" />
-                <text x="164" y="58" fill="#fca5a5" fontSize="9.5">Rotura fibrilar</text>
-                <text x="164" y="76" fill="#f87171" fontSize="9">Hematoma local</text>
+                <text x="164" y="58" fill="#fca5a5" fontSize="9.5">{t("Rotura fibrilar")}</text>
+                <text x="164" y="76" fill="#f87171" fontSize="9">{t("Hematoma local")}</text>
               </>
             ) : (
               <>
-                <text x="164" y="64" fill="#bae6fd" fontSize="9.5">Fibras continuas</text>
-                <text x="164" y="80" fill="#9aa7b8" fontSize="8.5">Alineación intacta</text>
+                <text x="164" y="64" fill="#bae6fd" fontSize="9.5">{t("Fibras continuas")}</text>
+                <text x="164" y="80" fill="#9aa7b8" fontSize="8.5">{t("Alineación intacta")}</text>
               </>
             )}
           </g>
@@ -626,8 +670,8 @@ export const PathologyDiagram: React.FC<PathologyDiagramProps> = ({ kind, mode }
                 />
                 <circle cx="122" cy="68" r="10" fill="#facc15" fillOpacity="0.7" stroke="#fef08a" strokeWidth="1.2" />
                 <circle cx="62" cy="76" r="7" fill="#f472b6" fillOpacity="0.75" />
-                <text x="150" y="58" fill="#fbcfe8" fontSize="9.5">Lóbulos hipertrofiados</text>
-                <text x="150" y="76" fill="#fef08a" fontSize="9">Nódulo tiroideo</text>
+                <text x="150" y="58" fill="#fbcfe8" fontSize="9.5">{t("Lóbulos hipertrofiados")}</text>
+                <text x="150" y="76" fill="#fef08a" fontSize="9">{t("Nódulo tiroideo")}</text>
               </>
             ) : (
               <>
@@ -638,8 +682,8 @@ export const PathologyDiagram: React.FC<PathologyDiagramProps> = ({ kind, mode }
                   stroke="#f472b6"
                   strokeWidth="1.8"
                 />
-                <text x="134" y="66" fill="#fbcfe8" fontSize="9.5">Tamaño simétrico</text>
-                <text x="134" y="82" fill="#9aa7b8" fontSize="8.5">Tráquea centrada</text>
+                <text x="134" y="66" fill="#fbcfe8" fontSize="9.5">{t("Tamaño simétrico")}</text>
+                <text x="134" y="82" fill="#9aa7b8" fontSize="8.5">{t("Tráquea centrada")}</text>
               </>
             )}
           </g>
@@ -655,9 +699,9 @@ export const PathologyDiagram: React.FC<PathologyDiagramProps> = ({ kind, mode }
                 <circle cx="70" cy="64" r="14" fill="#22c55e" fillOpacity="0.55" />
                 <circle cx="102" cy="72" r="16" fill="#22c55e" fillOpacity="0.55" />
                 <circle cx="88" cy="54" r="11" fill="#facc15" fillOpacity="0.45" />
-                <text x="142" y="56" fill="#86efac" fontSize="9.5">Adenopatía &gt;2 cm</text>
-                <text x="142" y="74" fill="#fef08a" fontSize="9">Proliferación clonal</text>
-                <text x="142" y="90" fill="#9aa7b8" fontSize="8.5">Arquitectura borrada</text>
+                <text x="142" y="56" fill="#86efac" fontSize="9.5">{t("Adenopatía >2 cm")}</text>
+                <text x="142" y="74" fill="#fef08a" fontSize="9">{t("Proliferación clonal")}</text>
+                <text x="142" y="90" fill="#9aa7b8" fontSize="8.5">{t("Arquitectura borrada")}</text>
               </>
             ) : (
               <>
@@ -665,8 +709,8 @@ export const PathologyDiagram: React.FC<PathologyDiagramProps> = ({ kind, mode }
                 {[74, 88, 102].map((cx) => (
                   <circle key={cx} cx={cx} cy="64" r="4" fill="#4ade80" />
                 ))}
-                <text x="132" y="64" fill="#86efac" fontSize="9.5">Ganglio &lt;1 cm</text>
-                <text x="132" y="80" fill="#9aa7b8" fontSize="8.5">Folículos ordenados</text>
+                <text x="132" y="64" fill="#86efac" fontSize="9.5">{t("Ganglio <1 cm")}</text>
+                <text x="132" y="80" fill="#9aa7b8" fontSize="8.5">{t("Folículos ordenados")}</text>
               </>
             )}
           </g>
@@ -677,17 +721,22 @@ export const PathologyDiagram: React.FC<PathologyDiagramProps> = ({ kind, mode }
   return (
     <svg
       viewBox="0 0 264 140"
-      className="pathology-svg"
+      className={`pathology-svg stage-${stage}`}
       role="img"
-      aria-label={`Ilustración anatómica ${isSick ? 'con patología' : 'sana'}`}
+      aria-label={`${kind} — ${stageBadge}`}
     >
       <defs>
-        <radialGradient id={`bg-${kind}-${mode}`} cx="40%" cy="50%" r="65%">
-          <stop offset="0%" stopColor={isSick ? '#211119' : '#0f1b2b'} />
-          <stop offset="100%" stopColor="#080c14" />
+        <radialGradient id={`bg-${kind}-${stage}`} cx="38%" cy="50%" r="68%">
+          <stop offset="0%" stopColor={st.bg} />
+          <stop offset="100%" stopColor="#070a11" />
+        </radialGradient>
+        <radialGradient id={`necrosis-${kind}`} cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#ef4444" stopOpacity="0.48" />
+          <stop offset="65%" stopColor="#991b1b" stopOpacity="0.2" />
+          <stop offset="100%" stopColor="#991b1b" stopOpacity="0" />
         </radialGradient>
       </defs>
-      <rect width="264" height="140" rx="8" fill={`url(#bg-${kind}-${mode})`} />
+      <rect width="264" height="140" rx="8" fill={`url(#bg-${kind}-${stage})`} />
       {/* Subtle clinical grid */}
       <path
         d="M 0 35 H 264 M 0 70 H 264 M 0 105 H 264 M 66 0 V 140 M 132 0 V 140 M 198 0 V 140"
@@ -695,6 +744,89 @@ export const PathologyDiagram: React.FC<PathologyDiagramProps> = ({ kind, mode }
         strokeWidth="1"
       />
       {renderArtwork()}
+
+      {/* Stage 1: Early reversible focus indicator */}
+      {isEarly && (
+        <g pointerEvents="none">
+          <circle
+            cx="92"
+            cy="70"
+            r="26"
+            fill="rgba(245, 158, 11, 0.14)"
+            stroke="#f59e0b"
+            strokeWidth="1.5"
+            strokeDasharray="4 3"
+          />
+          <circle cx="92" cy="70" r="8" fill="#f59e0b" fillOpacity="0.42" />
+        </g>
+      )}
+
+      {/* Stage 3: Irreversible necrosis / structural collapse overlay */}
+      {isTerminal && (
+        <g pointerEvents="none">
+          <circle cx="94" cy="72" r="52" fill={`url(#necrosis-${kind})`} />
+          {/* Necrotic fissure / rupture lines */}
+          <path
+            d="M 74 52 L 88 66 L 82 78 L 96 90 M 112 56 L 98 70 L 114 84"
+            fill="none"
+            stroke="#fca5a5"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            opacity="0.82"
+          />
+          <circle
+            cx="94"
+            cy="72"
+            r="38"
+            fill="none"
+            stroke="#ef4444"
+            strokeWidth="1.5"
+            strokeDasharray="5 3"
+            opacity="0.85"
+          />
+          {/* Critical pulsing ring */}
+          <rect
+            x="1.5"
+            y="1.5"
+            width="261"
+            height="137"
+            rx="7"
+            fill="none"
+            stroke="#ef4444"
+            strokeWidth="2"
+            strokeOpacity="0.65"
+          />
+        </g>
+      )}
+
+      {/* Top-right clinical stage pill */}
+      <g>
+        <rect
+          x="122"
+          y="7"
+          width="135"
+          height="19"
+          rx="9.5"
+          fill={st.badgeBg}
+          stroke={st.badgeStroke}
+          strokeWidth="1"
+        />
+        <circle
+          cx="132"
+          cy="16.5"
+          r="3"
+          fill={stage === 0 ? '#38bdf8' : stage === 1 ? '#f59e0b' : stage === 2 ? '#f43f5e' : '#ef4444'}
+        />
+        <text
+          x="139"
+          y="19.5"
+          fill={st.badgeText}
+          fontSize="8"
+          fontWeight="600"
+        >
+          {stageBadge.length > 26 ? `${stageBadge.slice(0, 25)}…` : stageBadge}
+        </text>
+      </g>
     </svg>
   );
 };

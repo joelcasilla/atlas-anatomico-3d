@@ -17,6 +17,7 @@ import {
   EyeOff,
   Focus,
   FolderTree,
+  Globe,
   HelpCircle,
   Layers,
   Maximize2,
@@ -24,38 +25,66 @@ import {
   RotateCcw,
   Search,
   Sparkles,
+  Stethoscope,
   X,
 } from 'lucide-react';
 import {
   ANATOMY_SYSTEMS,
   CURATED_PLATES,
-  expandSpanishQuery,
-  formatSpanishLabel,
   resolveUiSystemId,
   type CuratedPlate,
   type SystemDefinition,
 } from './data/anatomySpanish';
+import { PATHOLOGIES, type PathologyEntry } from './data/pathologies';
+import {
+  SUPPORTED_LANGUAGES,
+  UI_STRINGS,
+  type AppLang,
+} from './i18n/translations';
+import {
+  expandMultilingualQuery,
+  formatLocalizedLabel,
+  getLocalizedPlate,
+  getLocalizedSystem,
+} from './i18n/helpers';
+import { localizePathology } from './i18n/pathologyTranslations';
 import { AnatomyTree } from './components/AnatomyTree';
 import { InspectorPanel } from './components/InspectorPanel';
+import { PathologyPanel } from './components/PathologyPanel';
 import { AttributionDialog } from './components/AttributionDialog';
 
-type SidebarTab = 'systems' | 'plates' | 'tree';
+type SidebarTab = 'systems' | 'pathologies' | 'plates' | 'tree';
 
 const DATA_URL = '/anatomy-data/1.2.0/';
 const SYSTEMS_BY_ID = new Map(ANATOMY_SYSTEMS.map((s) => [s.id, s]));
 
 interface SearchMatch {
   id: string;
-  labelEs: string;
+  label: string;
   labelLa: string | null;
   systemShort: string;
   systemColor: string;
+}
+
+function getInitialLang(): AppLang {
+  try {
+    const saved = localStorage.getItem('atlas-lang');
+    if (saved && SUPPORTED_LANGUAGES.some((l) => l.code === saved)) {
+      return saved as AppLang;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 'es';
 }
 
 export const App: React.FC = () => {
   const stageRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<AtlasViewer | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const [lang, setLang] = useState<AppLang>(getInitialLang);
+  const ui = UI_STRINGS[lang];
 
   const [catalog, setCatalog] = useState<AtlasCatalog | null>(null);
   const [webglError, setWebglError] = useState<string | null>(null);
@@ -66,6 +95,9 @@ export const App: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [expandedSystem, setExpandedSystem] = useState<string | null>('nervous');
   const [activePlate, setActivePlate] = useState<string>('inner-body');
+  const [activePathology, setActivePathology] = useState<PathologyEntry | null>(null);
+  const [pathologySystemFilter, setPathologySystemFilter] = useState<string>('all');
+  const [pathologySearch, setPathologySearch] = useState<string>('');
   const [aboutOpen, setAboutOpen] = useState(false);
 
   // Live viewer mirror state
@@ -85,9 +117,21 @@ export const App: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
 
+  // Persist language & sync document metadata
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.title = UI_STRINGS[lang].pageTitle;
+    try {
+      localStorage.setItem('atlas-lang', lang);
+    } catch {
+      // ignore storage errors
+    }
+  }, [lang]);
+
   // Apply a curated plate cleanly
   const applyPlate = useCallback(async (viewer: AtlasViewer, plate: CuratedPlate) => {
     setActivePlate(plate.id);
+    setActivePathology(null);
     if (plate.mode === 'all') {
       viewer.clearIsolation({ source: 'ui' });
       viewer.exitSurroundings({ source: 'ui' });
@@ -130,15 +174,39 @@ export const App: React.FC = () => {
     }
   }, []);
 
+  // Load & focus a pathology in 3D with X-Ray context
+  const applyPathology = useCallback(async (pathology: PathologyEntry) => {
+    const viewer = viewerRef.current;
+    if (!viewer) return;
+    setActivePlate('');
+    setActivePathology(pathology);
+    setSidebarOpen(false);
+
+    await viewer.reset();
+    await viewer.addStructures(pathology.sceneIds, {
+      select: false,
+      focus: false,
+      source: 'ui',
+    });
+    await viewer.selectStructure(pathology.focusId, {
+      source: 'ui',
+      focus: true,
+      ensureVisible: false,
+    });
+    viewer.setTransparency(pathology.xrayTransparency, { source: 'ui' });
+    setTransparency(viewer.transparency);
+    if (pathology.view) {
+      viewer.setView(pathology.view, { animate: true });
+    }
+  }, []);
+
   // Initialize headless WebGL2 viewer
   useEffect(() => {
     const container = stageRef.current;
     if (!container) return;
 
     if (!isWebGL2Available()) {
-      setWebglError(
-        'Tu navegador o dispositivo no dispone de WebGL2 activo. Activa la aceleración por hardware para explorar el cuerpo humano 3D.',
-      );
+      setWebglError('webgl');
       return;
     }
 
@@ -201,13 +269,12 @@ export const App: React.FC = () => {
           }),
         );
 
-        // Load flagship internal body anatomy on startup
         const defaultPlate = CURATED_PLATES[0];
         await applyPlate(viewer, defaultPlate);
       } catch (err) {
         if (!disposed && !abort.signal.aborted) {
           console.error('Error initializing 3D anatomy atlas:', err);
-          setWebglError('No se pudo cargar el conjunto de datos anatómicos 3D.');
+          setWebglError('load');
         }
       }
     })();
@@ -230,6 +297,7 @@ export const App: React.FC = () => {
       const isInput =
         target?.tagName === 'INPUT' ||
         target?.tagName === 'TEXTAREA' ||
+        target?.tagName === 'SELECT' ||
         target?.isContentEditable;
 
       if (e.key === '/' && !isInput) {
@@ -249,17 +317,14 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [searchOpen]);
 
-  // Compute display mode helper
   const getDisplayMode = useCallback(
     (id: string): 'hidden' | 'opaque' | 'ghost' | 'mixed' | 'absent' => {
-      // depend on visibilityTick so React re-renders accurately
       void visibilityTick;
       return viewerRef.current?.displayOf(id) ?? 'absent';
     },
     [visibilityTick],
   );
 
-  // Check if a UI medical system is visible
   const isSystemVisible = useCallback(
     (sys: SystemDefinition): boolean => {
       void visibilityTick;
@@ -273,7 +338,6 @@ export const App: React.FC = () => {
     [visibilityTick],
   );
 
-  // Toggle a medical system layer
   const handleToggleSystem = async (sys: SystemDefinition) => {
     const viewer = viewerRef.current;
     if (!viewer) return;
@@ -285,11 +349,11 @@ export const App: React.FC = () => {
     }
   };
 
-  // Solo a single medical system
   const handleSoloSystem = async (sys: SystemDefinition) => {
     const viewer = viewerRef.current;
     if (!viewer) return;
     setActivePlate('');
+    setActivePathology(null);
     await viewer.reset();
     await viewer.addStructures(sys.structureIds, {
       select: false,
@@ -300,11 +364,11 @@ export const App: React.FC = () => {
     viewer.setView('anterior', { animate: true });
   };
 
-  // Select & zoom to any structure (from organ chips, search, tree, or inspector)
-  const handleSelectStructure = async (id: string) => {
+  const handleSelectStructure = async (id: string, keepPathology = false) => {
     const viewer = viewerRef.current;
     if (!viewer) return;
     setSearchOpen(false);
+    if (!keepPathology) setActivePathology(null);
     await viewer.selectStructure(id, {
       source: 'ui',
       focus: true,
@@ -312,7 +376,6 @@ export const App: React.FC = () => {
     });
   };
 
-  // Toggle any tree node visibility
   const handleToggleNodeVisibility = async (id: string) => {
     const viewer = viewerRef.current;
     if (!viewer) return;
@@ -324,7 +387,6 @@ export const App: React.FC = () => {
     }
   };
 
-  // Inspector actions
   const handleIsolate = (id: string) => {
     const viewer = viewerRef.current;
     if (!viewer) return;
@@ -367,10 +429,10 @@ export const App: React.FC = () => {
     viewerRef.current?.focus([id], { animate: true });
   };
 
-  // Bilingual Spanish + Latin + English search over all 4,484 structures
+  // Multilingual search across ES, EN, PT, FR, DE, LA
   const searchResults: SearchMatch[] = useMemo(() => {
     if (!catalog || !searchQuery.trim()) return [];
-    const expanded = expandSpanishQuery(searchQuery);
+    const expanded = expandMultilingualQuery(searchQuery);
     const seen = new Map<string, number>();
 
     for (const q of expanded) {
@@ -388,37 +450,36 @@ export const App: React.FC = () => {
       .slice(0, 24)
       .map(([id]) => {
         const node = catalog.index.get(id);
-        const en = catalog.names.label(id, 'en');
         const la = catalog.names.entry(id, 'la')?.name ?? null;
         const ancestorIds = node ? catalog.index.ancestors(node).map((a) => a.id) : [];
         const uiSysId = node ? resolveUiSystemId(id, node.system, ancestorIds) : 'skeletal';
         const sysMeta = SYSTEMS_BY_ID.get(uiSysId);
+        const locSys = sysMeta ? getLocalizedSystem(sysMeta, lang) : null;
         return {
           id,
-          labelEs: formatSpanishLabel(id, en, node?.side),
+          label: formatLocalizedLabel(id, lang, catalog, node?.side),
           labelLa: la,
-          systemShort: sysMeta?.shortEs ?? 'Anatomía',
+          systemShort: locSys?.short ?? '',
           systemColor: sysMeta?.color ?? '#94a3b8',
         };
       });
-  }, [catalog, searchQuery]);
+  }, [catalog, searchQuery, lang]);
 
   // Hover tooltip metadata
   const hoverMeta = useMemo(() => {
     if (!catalog || !hoveredId) return null;
     const node = catalog.index.get(hoveredId);
     if (!node) return null;
-    const en = catalog.names.label(hoveredId, 'en');
     const la = catalog.names.entry(hoveredId, 'la')?.name ?? null;
     const ancestorIds = catalog.index.ancestors(node).map((a) => a.id);
     const uiSysId = resolveUiSystemId(hoveredId, node.system, ancestorIds);
     const sysMeta = SYSTEMS_BY_ID.get(uiSysId);
     return {
-      labelEs: formatSpanishLabel(hoveredId, en, node.side),
+      label: formatLocalizedLabel(hoveredId, lang, catalog, node.side),
       labelLa: la,
       color: sysMeta?.color ?? '#38bdf8',
     };
-  }, [catalog, hoveredId]);
+  }, [catalog, hoveredId, lang]);
 
   const isLoading = progress?.phase === 'loading' && progress.totalFiles > progress.loadedFiles;
   const loadPct =
@@ -427,13 +488,17 @@ export const App: React.FC = () => {
       : 0;
 
   const views: { id: StandardView; label: string }[] = [
-    { id: 'anterior', label: 'Ant.' },
-    { id: 'posterior', label: 'Post.' },
-    { id: 'left', label: 'Izq.' },
-    { id: 'right', label: 'Der.' },
-    { id: 'superior', label: 'Sup.' },
-    { id: 'inferior', label: 'Inf.' },
+    { id: 'anterior', label: ui.viewAnt },
+    { id: 'posterior', label: ui.viewPost },
+    { id: 'left', label: ui.viewLeft },
+    { id: 'right', label: ui.viewRight },
+    { id: 'superior', label: ui.viewSup },
+    { id: 'inferior', label: ui.viewInf },
   ];
+
+  const activeLocalizedPathology = activePathology
+    ? localizePathology(activePathology, lang)
+    : null;
 
   return (
     <div className="atlas-shell">
@@ -443,7 +508,7 @@ export const App: React.FC = () => {
           <button
             type="button"
             className="btn-icon mobile-toggle-btn"
-            aria-label="Abrir menú de sistemas"
+            aria-label={ui.tabSystems}
             onClick={() => setSidebarOpen((o) => !o)}
           >
             <Menu size={18} />
@@ -454,15 +519,15 @@ export const App: React.FC = () => {
           </div>
 
           <div className="atlas-title-group">
-            <h1 className="atlas-title">Atlas Anatómico</h1>
-            <span className="atlas-title-tag">3D Completo</span>
+            <h1 className="atlas-title">{ui.brandTitle}</h1>
+            <span className="atlas-title-tag">{ui.brandTag}</span>
           </div>
 
           {catalog && (
             <div className="atlas-telemetry">
               <span>
-                <strong>{visibleCount.toLocaleString('es-ES')}</strong> /{' '}
-                {catalog.index.structures.length.toLocaleString('es-ES')} estructuras
+                <strong>{visibleCount.toLocaleString()}</strong> /{' '}
+                {catalog.index.structures.length.toLocaleString()} {ui.structuresLabel}
               </span>
             </div>
           )}
@@ -476,19 +541,19 @@ export const App: React.FC = () => {
               ref={searchInputRef}
               type="text"
               className="atlas-search-input"
-              placeholder="Buscar órgano, hueso, nervio, arteria… (ej. corazón, pulmón, fémur)"
+              placeholder={ui.searchPlaceholder}
               value={searchQuery}
               onFocus={() => setSearchOpen(true)}
               onChange={(e) => {
                 setSearchQuery(e.target.value);
                 setSearchOpen(true);
               }}
-              aria-label="Buscar estructura anatómica"
+              aria-label={ui.searchPlaceholder}
             />
             {searchQuery ? (
               <button
                 type="button"
-                aria-label="Limpiar búsqueda"
+                aria-label={ui.ctrlClear}
                 onClick={() => {
                   setSearchQuery('');
                   setSearchOpen(false);
@@ -505,7 +570,7 @@ export const App: React.FC = () => {
             <div className="atlas-search-results" role="listbox">
               {searchResults.length === 0 ? (
                 <div style={{ padding: '12px', color: '#657489', fontSize: 12 }}>
-                  Sin resultados para «{searchQuery}». Prueba con nombres en español, latín o inglés.
+                  {ui.searchNoResults(searchQuery)}
                 </div>
               ) : (
                 searchResults.map((item) => (
@@ -516,8 +581,8 @@ export const App: React.FC = () => {
                     onClick={() => handleSelectStructure(item.id)}
                   >
                     <div className="atlas-search-item-main">
-                      <span className="atlas-search-item-name">{item.labelEs}</span>
-                      {item.labelLa && (
+                      <span className="atlas-search-item-name">{item.label}</span>
+                      {item.labelLa && lang !== 'la' && (
                         <span className="atlas-search-item-latin">{item.labelLa}</span>
                       )}
                     </div>
@@ -535,8 +600,24 @@ export const App: React.FC = () => {
           )}
         </div>
 
-        {/* Header Actions */}
+        {/* Header Actions + Language Selector */}
         <div className="atlas-header-actions">
+          <label className="lang-picker" title="Idioma / Language">
+            <Globe size={14} />
+            <select
+              className="lang-select"
+              value={lang}
+              aria-label="Language"
+              onChange={(e) => setLang(e.target.value as AppLang)}
+            >
+              {SUPPORTED_LANGUAGES.map((opt) => (
+                <option key={opt.code} value={opt.code}>
+                  {opt.short} · {opt.nativeName}
+                </option>
+              ))}
+            </select>
+          </label>
+
           <button
             type="button"
             className="btn-accent"
@@ -545,10 +626,10 @@ export const App: React.FC = () => {
               const fullPlate = CURATED_PLATES.find((p) => p.id === 'full-body');
               if (viewerRef.current && fullPlate) applyPlate(viewerRef.current, fullPlate);
             }}
-            title="Cargar todas las capas del cuerpo humano"
+            title={ui.fullBodyTitle}
           >
             <Sparkles size={14} />
-            Cuerpo 100%
+            {ui.fullBodyBtn}
           </button>
 
           <button
@@ -558,17 +639,17 @@ export const App: React.FC = () => {
             onClick={() => {
               if (viewerRef.current) applyPlate(viewerRef.current, CURATED_PLATES[0]);
             }}
-            title="Volver a la vista anatómica interna inicial"
+            title={ui.resetTitle}
           >
             <RotateCcw size={14} />
-            Restaurar
+            {ui.resetBtn}
           </button>
 
           <button
             type="button"
             className="btn-icon"
-            aria-label="Atajos y créditos"
-            title="Atajos de teclado y licencias"
+            aria-label={ui.helpTitle}
+            title={ui.helpTitle}
             onClick={() => setAboutOpen(true)}
           >
             <HelpCircle size={17} />
@@ -579,7 +660,7 @@ export const App: React.FC = () => {
       {/* Main Workspace */}
       <div className="atlas-workspace">
         {/* Left Sidebar */}
-        <aside className={`atlas-sidebar ${sidebarOpen ? 'open' : ''}`} aria-label="Explorador anatómico">
+        <aside className={`atlas-sidebar ${sidebarOpen ? 'open' : ''}`} aria-label={ui.tabSystems}>
           <div className="sidebar-tabs" role="tablist">
             <button
               type="button"
@@ -588,8 +669,18 @@ export const App: React.FC = () => {
               className={`sidebar-tab ${sidebarTab === 'systems' ? 'active' : ''}`}
               onClick={() => setSidebarTab('systems')}
             >
-              <Layers size={14} />
-              Sistemas
+              <Layers size={13} />
+              {ui.tabSystems}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={sidebarTab === 'pathologies'}
+              className={`sidebar-tab ${sidebarTab === 'pathologies' ? 'active' : ''}`}
+              onClick={() => setSidebarTab('pathologies')}
+            >
+              <Stethoscope size={13} />
+              {ui.tabPathologies}
             </button>
             <button
               type="button"
@@ -598,8 +689,8 @@ export const App: React.FC = () => {
               className={`sidebar-tab ${sidebarTab === 'plates' ? 'active' : ''}`}
               onClick={() => setSidebarTab('plates')}
             >
-              <BookOpen size={14} />
-              Láminas
+              <BookOpen size={13} />
+              {ui.tabPlates}
             </button>
             <button
               type="button"
@@ -608,8 +699,8 @@ export const App: React.FC = () => {
               className={`sidebar-tab ${sidebarTab === 'tree' ? 'active' : ''}`}
               onClick={() => setSidebarTab('tree')}
             >
-              <FolderTree size={14} />
-              Árbol
+              <FolderTree size={13} />
+              {ui.tabTree}
             </button>
           </div>
 
@@ -617,7 +708,7 @@ export const App: React.FC = () => {
             {sidebarTab === 'systems' && (
               <>
                 <div className="sidebar-section-meta">
-                  <span>{ANATOMY_SYSTEMS.length} sistemas y capas</span>
+                  <span>{ui.systemsCount(ANATOMY_SYSTEMS.length)}</span>
                   <button
                     type="button"
                     className="link-btn"
@@ -626,13 +717,14 @@ export const App: React.FC = () => {
                       if (viewerRef.current && fullPlate) applyPlate(viewerRef.current, fullPlate);
                     }}
                   >
-                    Activar todos
+                    {ui.activateAll}
                   </button>
                 </div>
 
                 {ANATOMY_SYSTEMS.map((sys) => {
                   const visible = isSystemVisible(sys);
                   const expanded = expandedSystem === sys.id;
+                  const locSys = getLocalizedSystem(sys, lang);
                   return (
                     <div
                       key={sys.id}
@@ -654,16 +746,18 @@ export const App: React.FC = () => {
                             setExpandedSystem(expanded ? null : sys.id)
                           }
                         >
-                          <span className="system-name">{sys.nameEs}</span>
-                          <span className="system-latin">{sys.nameLa}</span>
+                          <span className="system-name">{locSys.name}</span>
+                          {lang !== 'la' && (
+                            <span className="system-latin">{sys.nameLa}</span>
+                          )}
                         </button>
 
                         <div className="system-actions">
                           <button
                             type="button"
                             className="sys-act-btn"
-                            title={`Aislar ${sys.nameEs}`}
-                            aria-label={`Aislar ${sys.nameEs}`}
+                            title={`${ui.isolate} ${locSys.name}`}
+                            aria-label={`${ui.isolate} ${locSys.name}`}
                             onClick={() => handleSoloSystem(sys)}
                           >
                             <Focus size={14} />
@@ -672,8 +766,8 @@ export const App: React.FC = () => {
                           <button
                             type="button"
                             className={`sys-act-btn ${visible ? 'on' : ''}`}
-                            title={visible ? `Ocultar ${sys.nameEs}` : `Mostrar ${sys.nameEs}`}
-                            aria-label={visible ? `Ocultar ${sys.nameEs}` : `Mostrar ${sys.nameEs}`}
+                            title={locSys.name}
+                            aria-label={locSys.name}
                             onClick={() => handleToggleSystem(sys)}
                           >
                             {visible ? <Eye size={14} /> : <EyeOff size={14} />}
@@ -682,7 +776,7 @@ export const App: React.FC = () => {
                           <button
                             type="button"
                             className="sys-act-btn"
-                            aria-label={expanded ? 'Contraer órganos' : 'Ver órganos clave'}
+                            aria-label={locSys.name}
                             onClick={() =>
                               setExpandedSystem(expanded ? null : sys.id)
                             }
@@ -694,19 +788,30 @@ export const App: React.FC = () => {
 
                       {expanded && (
                         <div className="system-organs">
-                          <p className="system-desc">{sys.description}</p>
+                          <p className="system-desc">{locSys.description}</p>
                           {sys.keyOrgans.length > 0 && (
                             <div className="organ-chips">
-                              {sys.keyOrgans.map((organ) => (
-                                <button
-                                  key={organ.id}
-                                  type="button"
-                                  className="organ-chip"
-                                  onClick={() => handleSelectStructure(organ.id)}
-                                >
-                                  {organ.labelEs}
-                                </button>
-                              ))}
+                              {sys.keyOrgans.map((organ) => {
+                                const organLabel =
+                                  lang === 'es'
+                                    ? organ.labelEs
+                                    : formatLocalizedLabel(
+                                        organ.id,
+                                        lang,
+                                        catalog,
+                                        catalog?.index.get(organ.id)?.side,
+                                      );
+                                return (
+                                  <button
+                                    key={organ.id}
+                                    type="button"
+                                    className="organ-chip"
+                                    onClick={() => handleSelectStructure(organ.id)}
+                                  >
+                                    {organLabel}
+                                  </button>
+                                );
+                              })}
                             </div>
                           )}
                         </div>
@@ -717,40 +822,139 @@ export const App: React.FC = () => {
               </>
             )}
 
+            {sidebarTab === 'pathologies' && (
+              <>
+                <div className="sidebar-section-meta">
+                  <span>{ui.pathologiesMeta(PATHOLOGIES.length)}</span>
+                </div>
+
+                <div className="pathology-search-box">
+                  <Search size={13} color="#657489" />
+                  <input
+                    type="text"
+                    className="pathology-search-input"
+                    value={pathologySearch}
+                    onChange={(e) => setPathologySearch(e.target.value)}
+                    placeholder={`${ui.tabPathologies}… (ICD-11 / ${ui.frequentSymptoms.toLowerCase()})`}
+                    aria-label={ui.tabPathologies}
+                  />
+                  {pathologySearch && (
+                    <button
+                      type="button"
+                      onClick={() => setPathologySearch('')}
+                      aria-label={ui.ctrlClear}
+                    >
+                      <X size={13} color="#9aa7b8" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="pathology-filter-bar" role="group">
+                  <button
+                    type="button"
+                    className={`filter-chip ${pathologySystemFilter === 'all' ? 'active' : ''}`}
+                    onClick={() => setPathologySystemFilter('all')}
+                  >
+                    {ui.filterAll}
+                  </button>
+                  {ANATOMY_SYSTEMS.filter((s) =>
+                    PATHOLOGIES.some((p) => p.systemId === s.id),
+                  ).map((sys) => {
+                    const locSys = getLocalizedSystem(sys, lang);
+                    return (
+                      <button
+                        key={sys.id}
+                        type="button"
+                        className={`filter-chip ${pathologySystemFilter === sys.id ? 'active' : ''}`}
+                        onClick={() => setPathologySystemFilter(sys.id)}
+                      >
+                        <span
+                          className="system-dot"
+                          style={{ width: 6, height: 6, backgroundColor: sys.color }}
+                        />
+                        {locSys.short}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {PATHOLOGIES.filter((p) => {
+                  if (pathologySystemFilter !== 'all' && p.systemId !== pathologySystemFilter) {
+                    return false;
+                  }
+                  if (!pathologySearch.trim()) return true;
+                  const q = pathologySearch.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                  const locP = localizePathology(p, lang);
+                  const haystack = `${locP.name} ${locP.tagline} ${p.name} ${p.icd11} ${locP.symptoms.join(' ')}`
+                    .toLowerCase()
+                    .normalize('NFD')
+                    .replace(/[\u0300-\u036f]/g, '');
+                  return haystack.includes(q);
+                }).map((patho) => {
+                  const sysMeta = SYSTEMS_BY_ID.get(patho.systemId);
+                  const locP = localizePathology(patho, lang);
+                  return (
+                    <button
+                      key={patho.id}
+                      type="button"
+                      className={`pathology-card ${activePathology?.id === patho.id ? 'active' : ''}`}
+                      onClick={() => applyPathology(patho)}
+                    >
+                      <div className="plate-head">
+                        <div className="plate-title-wrap">
+                          <span
+                            className="system-dot"
+                            style={{ backgroundColor: sysMeta?.color ?? '#f43f5e' }}
+                          />
+                          <span className="plate-title">{locP.name}</span>
+                        </div>
+                        <span className="plate-badge">{ui.severityMap[patho.severity]}</span>
+                      </div>
+                      <span className="plate-subtitle">{locP.tagline}</span>
+                    </button>
+                  );
+                })}
+              </>
+            )}
+
             {sidebarTab === 'plates' && (
               <>
                 <div className="sidebar-section-meta">
-                  <span>Láminas de disección guiada</span>
+                  <span>{ui.platesMeta}</span>
                 </div>
-                {CURATED_PLATES.map((plate) => (
-                  <button
-                    key={plate.id}
-                    type="button"
-                    className={`plate-card ${activePlate === plate.id ? 'active' : ''}`}
-                    onClick={() => {
-                      if (viewerRef.current) applyPlate(viewerRef.current, plate);
-                      setSidebarOpen(false);
-                    }}
-                  >
-                    <div className="plate-head">
-                      <div className="plate-title-wrap">
-                        <span
-                          className="system-dot"
-                          style={{ backgroundColor: plate.color }}
-                        />
-                        <span className="plate-title">{plate.title}</span>
+                {CURATED_PLATES.map((plate) => {
+                  const locPlate = getLocalizedPlate(plate, lang);
+                  return (
+                    <button
+                      key={plate.id}
+                      type="button"
+                      className={`plate-card ${activePlate === plate.id ? 'active' : ''}`}
+                      onClick={() => {
+                        if (viewerRef.current) applyPlate(viewerRef.current, plate);
+                        setSidebarOpen(false);
+                      }}
+                    >
+                      <div className="plate-head">
+                        <div className="plate-title-wrap">
+                          <span
+                            className="system-dot"
+                            style={{ backgroundColor: plate.color }}
+                          />
+                          <span className="plate-title">{locPlate.title}</span>
+                        </div>
+                        <span className="plate-badge">{locPlate.badge}</span>
                       </div>
-                      <span className="plate-badge">{plate.badge}</span>
-                    </div>
-                    <span className="plate-subtitle">{plate.subtitle}</span>
-                  </button>
-                ))}
+                      <span className="plate-subtitle">{locPlate.subtitle}</span>
+                    </button>
+                  );
+                })}
               </>
             )}
 
             {sidebarTab === 'tree' && catalog && (
               <AnatomyTree
                 catalog={catalog}
+                lang={lang}
                 selectedId={selectedId}
                 getDisplayMode={getDisplayMode}
                 onSelect={handleSelectStructure}
@@ -776,40 +980,50 @@ export const App: React.FC = () => {
               </div>
               <div className="atlas-progress-pill">
                 <span className="spinner" />
-                <span>
-                  Cargando geometría 3D ({progress.loadedFiles}/{progress.totalFiles} bloques ·{' '}
-                  {loadPct}%)
-                </span>
+                <span>{ui.loadingGeometry(progress.loadedFiles, progress.totalFiles, loadPct)}</span>
               </div>
             </div>
           )}
 
-          {/* Active Dissection Banner Pills */}
-          {(isIsolated || hiddenCount > 0) && (
+          {/* Active Dissection & Pathology Banner Pills */}
+          {(activeLocalizedPathology || isIsolated || hiddenCount > 0) && (
             <div className="stage-status-pills">
+              {activeLocalizedPathology && (
+                <div className="stage-pill pathology-stage-banner">
+                  <Stethoscope size={13} color="#fda4af" />
+                  <span>{ui.pathologyBanner(activeLocalizedPathology.name)}</span>
+                  <button
+                    type="button"
+                    className="stage-pill-btn"
+                    onClick={() => setActivePathology(null)}
+                  >
+                    {ui.close}
+                  </button>
+                </div>
+              )}
               {isIsolated && (
                 <div className="stage-pill">
                   <Focus size={13} color="#38bdf8" />
-                  <span>Vista aislada</span>
+                  <span>{ui.isolatedBanner}</span>
                   <button
                     type="button"
                     className="stage-pill-btn"
                     onClick={() => viewerRef.current?.clearIsolation({ source: 'ui' })}
                   >
-                    Salir
+                    {ui.exitIsolation}
                   </button>
                 </div>
               )}
               {hiddenCount > 0 && (
                 <div className="stage-pill">
                   <EyeOff size={13} color="#9aa7b8" />
-                  <span>{hiddenCount} ocultos</span>
+                  <span>{ui.hiddenBanner(hiddenCount)}</span>
                   <button
                     type="button"
                     className="stage-pill-btn"
                     onClick={() => viewerRef.current?.showHidden({ source: 'ui' })}
                   >
-                    Mostrar todos
+                    {ui.showAllHidden}
                   </button>
                 </div>
               )}
@@ -830,9 +1044,9 @@ export const App: React.FC = () => {
             >
               <div style={{ maxWidth: 420 }}>
                 <h2 style={{ fontFamily: 'var(--font-serif)', fontSize: 26, color: '#eef2f7' }}>
-                  Visor 3D no disponible
+                  {ui.webglUnavailable}
                 </h2>
-                <p>{webglError}</p>
+                <p>{ui.webglFallback}</p>
               </div>
             </div>
           ) : (
@@ -840,7 +1054,7 @@ export const App: React.FC = () => {
           )}
 
           {/* Bottom Camera & X-Ray Control Dock */}
-          <div className="viewport-dock" role="toolbar" aria-label="Controles de cámara y visualización">
+          <div className="viewport-dock" role="toolbar">
             <div className="dock-group">
               <Compass size={14} color="#657489" style={{ marginRight: 4 }} />
               {views.map((v) => (
@@ -856,17 +1070,17 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 className="dock-btn"
-                title="Encuadrar todo el cuerpo visible"
+                title={ui.frameAllTitle}
                 onClick={() => viewerRef.current?.frameAll({ animate: true })}
               >
                 <Maximize2 size={13} />
-                Encuadrar
+                {ui.frameAll}
               </button>
             </div>
 
             <div className="dock-divider" />
 
-            <div className="xray-slider-wrap" title="Transparencia Rayos X de estructuras no seleccionadas">
+            <div className="xray-slider-wrap" title={ui.xrayTitle}>
               <button
                 type="button"
                 className={`dock-btn ${transparency > 0 ? 'active' : ''}`}
@@ -880,7 +1094,7 @@ export const App: React.FC = () => {
                   }
                 }}
               >
-                Rayos X
+                {ui.xray}
               </button>
               <input
                 type="range"
@@ -889,7 +1103,7 @@ export const App: React.FC = () => {
                 step={5}
                 value={Math.round(transparency * 100)}
                 className="xray-slider"
-                aria-label="Nivel de transparencia Rayos X"
+                aria-label={ui.xrayTitle}
                 onChange={(e) => {
                   const val = Number(e.target.value) / 100;
                   viewerRef.current?.setTransparency(val, { source: 'ui' });
@@ -903,31 +1117,49 @@ export const App: React.FC = () => {
             <button
               type="button"
               className="dock-btn"
-              title="Cambiar nivel de detalle de mallas 3D"
+              title={ui.qualityTitle}
               onClick={() => {
                 const next = quality === 'standard' ? 'economy' : 'standard';
                 viewerRef.current?.setQuality(next);
               }}
             >
-              {quality === 'standard' ? 'HD' : 'Ligero'}
+              {quality === 'standard' ? ui.qualityHd : ui.qualityLite}
             </button>
           </div>
         </main>
 
-        {/* Right Inspector Panel (shown when a structure is selected) */}
-        {catalog && selectedId && (
-          <InspectorPanel
+        {/* Right Panel: Pathology Visual Atlas OR Structure Inspector */}
+        {activePathology ? (
+          <PathologyPanel
+            pathology={activePathology}
+            lang={lang}
             catalog={catalog}
-            structureId={selectedId}
-            isIsolated={isIsolated}
-            xrayActive={transparency > 0}
-            onClose={() => viewerRef.current?.clearSelection({ source: 'ui' })}
-            onSelectStructure={handleSelectStructure}
-            onIsolate={handleIsolate}
-            onSurroundings={handleSurroundings}
-            onHide={handleHideStructure}
-            onFocus={handleFocusStructure}
+            onClose={() => setActivePathology(null)}
+            onFocusStructure={(id) => handleSelectStructure(id, true)}
+            onRefocusPathology={applyPathology}
           />
+        ) : (
+          catalog &&
+          selectedId && (
+            <InspectorPanel
+              catalog={catalog}
+              lang={lang}
+              structureId={selectedId}
+              isIsolated={isIsolated}
+              xrayActive={transparency > 0}
+              onClose={() => viewerRef.current?.clearSelection({ source: 'ui' })}
+              onSelectStructure={handleSelectStructure}
+              onIsolate={handleIsolate}
+              onSurroundings={handleSurroundings}
+              onHide={handleHideStructure}
+              onFocus={handleFocusStructure}
+              onOpenSystemPathologies={(sysId) => {
+                setSidebarTab('pathologies');
+                setPathologySystemFilter(sysId);
+                setSidebarOpen(true);
+              }}
+            />
+          )
         )}
       </div>
 
@@ -945,16 +1177,16 @@ export const App: React.FC = () => {
               className="system-dot"
               style={{ width: 8, height: 8, backgroundColor: hoverMeta.color }}
             />
-            <span className="hover-tooltip-name">{hoverMeta.labelEs}</span>
+            <span className="hover-tooltip-name">{hoverMeta.label}</span>
           </div>
-          {hoverMeta.labelLa && (
+          {hoverMeta.labelLa && lang !== 'la' && (
             <div className="hover-tooltip-latin">{hoverMeta.labelLa}</div>
           )}
         </div>
       )}
 
       {/* Attribution & Shortcuts Dialog */}
-      <AttributionDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
+      <AttributionDialog open={aboutOpen} lang={lang} onClose={() => setAboutOpen(false)} />
     </div>
   );
 };

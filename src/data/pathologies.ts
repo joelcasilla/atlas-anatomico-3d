@@ -1,3 +1,5 @@
+import { EXTRA_PATHOLOGIES } from './extraPathologies';
+
 export type PathologyDiagramKind =
   | 'coronary-infarct'
   | 'aortic-aneurysm'
@@ -635,4 +637,5 @@ export const PATHOLOGIES: PathologyEntry[] = [
       { id: 'lymphoid.thymus', label: 'Timo' },
     ],
   },
+  ...EXTRA_PATHOLOGIES,
 ];

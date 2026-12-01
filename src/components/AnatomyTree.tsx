@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
 import type { AtlasCatalog } from '@authorod/svitylo-3d-anatomy-atlas/core';
 import { ChevronDown, ChevronRight, Eye, EyeOff } from 'lucide-react';
-import { ANATOMY_SYSTEMS, formatSpanishLabel, resolveUiSystemId } from '../data/anatomySpanish';
+import { ANATOMY_SYSTEMS, resolveUiSystemId } from '../data/anatomySpanish';
+import { UI_STRINGS, type AppLang } from '../i18n/translations';
+import { formatLocalizedLabel } from '../i18n/helpers';
 
 interface AnatomyTreeProps {
   catalog: AtlasCatalog;
+  lang: AppLang;
   selectedId: string | null;
   getDisplayMode: (id: string) => 'hidden' | 'opaque' | 'ghost' | 'mixed' | 'absent';
   onSelect: (id: string) => void;
@@ -17,6 +20,7 @@ interface TreeNodeProps {
   id: string;
   depth: number;
   catalog: AtlasCatalog;
+  lang: AppLang;
   selectedId: string | null;
   getDisplayMode: (id: string) => 'hidden' | 'opaque' | 'ghost' | 'mixed' | 'absent';
   onSelect: (id: string) => void;
@@ -27,19 +31,22 @@ const TreeNode: React.FC<TreeNodeProps> = ({
   id,
   depth,
   catalog,
+  lang,
   selectedId,
   getDisplayMode,
   onSelect,
   onToggleVisibility,
 }) => {
   const node = catalog.index.get(id);
-  const [expanded, setExpanded] = useState(depth === 0 && (id === 'nervous' || id === 'cardiovascular' || id === 'visceral'));
+  const [expanded, setExpanded] = useState(
+    depth === 0 && (id === 'nervous' || id === 'cardiovascular' || id === 'visceral'),
+  );
 
   if (!node) return null;
 
   const hasChildren = node.children.length > 0;
   const enLabel = catalog.names.label(id, 'en');
-  const labelEs = formatSpanishLabel(id, enLabel, node.side);
+  const label = formatLocalizedLabel(id, lang, catalog, node.side, enLabel);
   const mode = getDisplayMode(id);
   const isVisible = mode === 'opaque' || mode === 'ghost' || mode === 'mixed';
   const isSelected = selectedId === id;
@@ -59,7 +66,7 @@ const TreeNode: React.FC<TreeNodeProps> = ({
         <button
           type="button"
           className="tree-expand"
-          aria-label={expanded ? 'Contraer grupo' : 'Expandir grupo'}
+          aria-label={expanded ? 'Collapse' : 'Expand'}
           onClick={() => hasChildren && setExpanded((e) => !e)}
           style={{ visibility: hasChildren ? 'visible' : 'hidden' }}
         >
@@ -70,7 +77,7 @@ const TreeNode: React.FC<TreeNodeProps> = ({
           type="button"
           className="tree-label-btn"
           onClick={() => onSelect(id)}
-          title={`${labelEs} (${enLabel})`}
+          title={`${label} (${enLabel})`}
         >
           {depth <= 1 && (
             <span
@@ -78,7 +85,7 @@ const TreeNode: React.FC<TreeNodeProps> = ({
               style={{ width: 7, height: 7, backgroundColor: dotColor }}
             />
           )}
-          <span className="tree-label-text">{labelEs}</span>
+          <span className="tree-label-text">{label}</span>
           {hasChildren && <span className="tree-count">{node.children.length}</span>}
         </button>
 
@@ -86,7 +93,7 @@ const TreeNode: React.FC<TreeNodeProps> = ({
           type="button"
           className={`sys-act-btn ${isVisible ? 'on' : ''}`}
           style={{ width: 24, height: 24 }}
-          aria-label={isVisible ? `Ocultar ${labelEs}` : `Mostrar ${labelEs}`}
+          aria-label={label}
           onClick={(e) => {
             e.stopPropagation();
             onToggleVisibility(id);
@@ -104,6 +111,7 @@ const TreeNode: React.FC<TreeNodeProps> = ({
               id={child.id}
               depth={depth + 1}
               catalog={catalog}
+              lang={lang}
               selectedId={selectedId}
               getDisplayMode={getDisplayMode}
               onSelect={onSelect}
@@ -118,17 +126,19 @@ const TreeNode: React.FC<TreeNodeProps> = ({
 
 export const AnatomyTree: React.FC<AnatomyTreeProps> = ({
   catalog,
+  lang,
   selectedId,
   getDisplayMode,
   onSelect,
   onToggleVisibility,
 }) => {
   const roots = catalog.index.systems;
+  const ui = UI_STRINGS[lang];
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
       <div className="sidebar-section-meta">
-        <span>Jerarquía completa ({catalog.index.structures.length.toLocaleString('es-ES')} nodos)</span>
+        <span>{ui.treeMeta(catalog.index.structures.length.toLocaleString())}</span>
       </div>
       {roots.map((root) => (
         <TreeNode
@@ -136,6 +146,7 @@ export const AnatomyTree: React.FC<AnatomyTreeProps> = ({
           id={root.id}
           depth={0}
           catalog={catalog}
+          lang={lang}
           selectedId={selectedId}
           getDisplayMode={getDisplayMode}
           onSelect={onSelect}

@@ -1,13 +1,31 @@
 # Atlas Anatómico Humano 3D
 
-Visor interactivo de anatomía humana en 3D para navegador, desarrollado con React, TypeScript, Vite y el motor WebGL2 de `@authorod/svitylo-3d-anatomy-atlas`.
+Visor interactivo de anatomía humana completa en 3D y atlas visual de patologías para navegador, desarrollado con React, TypeScript, Vite y el motor WebGL2 de `@authorod/svitylo-3d-anatomy-atlas` (~4.484 estructuras anatómicas reales).
 
-## Características
+![Vista principal del Atlas Anatómico Humano 3D](docs/images/01-vista-principal.png)
 
-- **Exploración 3D interactiva (WebGL2):** rotación, desplazamiento (pan), zoom, vistas estándar y modos de calidad (`standard` / `economy`).
-- **Interfaz en español:** sistemas anatómicos, láminas curadas, árbol jerárquico de estructuras e inspector detallado con terminología en español y latín.
-- **Búsqueda rápida:** búsqueda instantánea de órganos y estructuras anatómicas (atajo `/`).
-- **Aislamiento y transparencia:** aísla estructuras específicas, ajusta la transparencia del entorno o muestra/oculta sistemas completos.
+## Características principales
+
+- **Cuerpo humano completo en 3D (WebGL2):** 13 sistemas y capas anatómicas (*Nervioso, Circulatorio, Respiratorio, Esquelético, Muscular, Digestivo, Urinario, Endocrino, Linfático, Articulaciones, Reproductor, Tegumentario e Inserciones*) con rotación, pan, zoom, 6 vistas estándar y calidad **HD / Ligero**.
+- **Atlas visual de 32 patologías con evolución en 4 estadios:**
+  - Progresión interactiva **Sano → Inicial → Avanzada → Irreversible** con simulación automática (`Simular`), diagramas anatómicos comparativos, ventana temporal, **punto de no retorno** y **posible desenlace final sin tratamiento**.
+  - Sincronización directa con el cuerpo 3D en modo Rayos X enfocando las estructuras exactas afectadas.
+  - Buscador instantáneo de enfermedades por nombre, síntoma o código **ICD-11**, y filtro por los 12 sistemas.
+- **Galerías de imágenes clínicas reales (58 estudios locales con licencia abierta):**
+  - TC, RM, radiografías, coronariografías, angio-TC, endoscopias, fondo de ojo e histopatología real procedente de Wikimedia Commons y NIH (*Public Domain, CC0, CC BY, CC BY-SA*).
+  - Carrusel multi-imagen con miniaturas por modalidad, **visor ampliable (lightbox)** a pantalla completa y filtro difuminado opcional para fotografías anatómicas/endoscópicas sensibles.
+- **Soporte multiidioma (6 idiomas):** selector en tiempo real para **Español (`ES`), English (`EN`), Português (`PT`), Français (`FR`), Deutsch (`DE`) y Latina — *Terminologia Anatomica* (`LA`)**, incluyendo búsqueda multilingüe (atajo `/`).
+- **Disección interactiva:** aislamiento de órganos, modo **Rayos X** regulable (0–95%), ocultación por capas y 10 láminas guiadas.
+
+## Capturas
+
+| Corazón en Rayos X e Inspector Clínico | Evolución 4D (Estado Irreversible · ACV) |
+| :---: | :---: |
+| ![Corazón en Rayos X](docs/images/02-corazon-rayos-x.png) | ![Evolución 4D ACV Isquémico](docs/images/03-evolucion-4d-acv.png) |
+
+| Imagen Clínica Real (RM Lumbar T2 + 3D) | Galería Multi-Imagen (32 Patologías · TC Real) |
+| :---: | :---: |
+| ![Imagen Real RM Lumbar](docs/images/04-imagen-real-rm-lumbar.png) | ![Galería Multi-Imagen Apendicitis](docs/images/05-galeria-multimagen-apendicitis.png) |
 
 ## Requisitos
 
@@ -47,5 +65,6 @@ npm run dev
 
 - Motor WebGL2 y catálogo de estructuras basados en [Svitylo 3D Anatomy Atlas](https://github.com/authorOd/3d-anatomy-atlas) (`CPAL-1.0`, © authorOd).
 - Geometría 3D derivada de [Z-Anatomy](https://github.com/Z-Anatomy/Models-of-human-anatomy) (`CC BY-SA 4.0`) y **BodyParts3D / Anatomography** (© The Database Center for Life Science, `CC BY-SA 2.1 Japan`).
+- Imágenes clínicas reales en `public/pathology-images/` procedentes de **Wikimedia Commons** y **NIH / NCI / NHLBI / NEI** bajo licencias abiertas (*Public Domain, CC0, CC BY, CC BY-SA*) con atribución individual en la interfaz y en [src/data/pathologyImages.ts](src/data/pathologyImages.ts).
 
-Uso educativo e informativo; no sustituye diagnóstico médico.
+Uso educativo e informativo; no sustituye evaluación ni diagnóstico médico profesional.
