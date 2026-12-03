@@ -1,19 +1,19 @@
 # Atlas Anatómico Humano 3D
 
 <p align="center">
-  <strong>Visor interactivo de anatomía humana completa en 3D y atlas visual de patologías para navegador</strong>
+  <strong>Visor interactivo de anatomía humana 3D, simulaciones fisiológicas GPU en vivo (8 sistemas) y atlas clínico 4D de 32 patologías</strong>
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white" alt="React 19" />
   <img src="https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white" alt="TypeScript 5.7" />
-  <img src="https://img.shields.io/badge/Vite-6-646CFF?logo=vite&logoColor=white" alt="Vite 6" />
-  <img src="https://img.shields.io/badge/WebGL2-4.484%20estructuras-0EA5E9" alt="WebGL2 4.484 estructuras" />
-  <img src="https://img.shields.io/badge/Patolog%C3%ADas-32%20%7C%204%20estadios-F43F5E" alt="32 Patologías" />
+  <img src="https://img.shields.io/badge/Three.js-WebGL2%20%7C%20GLSL3-0EA5E9" alt="Three.js WebGL2 GLSL3" />
+  <img src="https://img.shields.io/badge/Fisiolog%C3%ADa%203D-8%20sistemas%20en%20vivo-22C55E" alt="Fisiología 3D 8 sistemas" />
+  <img src="https://img.shields.io/badge/Patolog%C3%ADas-32%20%7C%204D%20en%20vivo-F43F5E" alt="32 Patologías 4D" />
   <img src="https://img.shields.io/badge/Idiomas-ES%20%C2%B7%20EN%20%C2%B7%20PT%20%C2%B7%20FR%20%C2%B7%20DE%20%C2%B7%20LA-10B981" alt="6 Idiomas" />
 </p>
 
-**Atlas Anatómico Humano 3D** es una aplicación web educativa de anatomía y patología clínica construida con **React, TypeScript, Vite y WebGL2** sobre el motor de [`@authorod/svitylo-3d-anatomy-atlas`](https://github.com/authorOd/3d-anatomy-atlas). Permite explorar **~4.484 estructuras anatómicas reales** organizadas en **13 sistemas y capas**, realizar disecciones interactivas en modo **Rayos X**, estudiar **32 enfermedades** a través de una línea de tiempo clínica de **4 estadios** y correlacionar la anatomía 3D directamente con **58 estudios reales de imagen médica** (TC, RM, radiografías, coronariografías, endoscopias e histopatología).
+**Atlas Anatómico Humano 3D** es una aplicación web educativa de anatomía, fisiología dinámica y patología clínica construida con **React, TypeScript, Vite, Three.js y WebGL2 (GLSL3)** sobre el catálogo de [`@authorod/svitylo-3d-anatomy-atlas`](https://github.com/authorOd/3d-anatomy-atlas). Permite explorar **~4.484 estructuras anatómicas reales** organizadas en **13 sistemas y capas**, observar **animaciones fisiológicas 3D en tiempo real** con deformación orgánica en GPU y flujos hemodinámicos/neuronales/viscerales en **8 sistemas**, pelar capas del cuerpo de `0 %` a `100 %`, estudiar **32 enfermedades** con simulación 3D acoplada a **4 estadios evolutivos** y correlacionar la anatomía con **58 estudios reales de imagen médica** (TC, RM, radiografías, coronariografías, endoscopias e histopatología).
 
 Funciona **100 % en el navegador**, sin backend externo ni telemetría, con interfaz y búsqueda en **6 idiomas** incluida *Terminologia Anatomica* en latín.
 
@@ -74,6 +74,29 @@ Para el estudio sistemático en profundidad, el atlas combina tres herramientas 
 - **Soporte en 6 idiomas en tiempo real:** cambia al instante toda la interfaz, los nombres anatómicos, las notas clínicas y el atlas de patologías entre **Español (`ES`)**, **English (`EN`)**, **Português (`PT`)**, **Français (`FR`)**, **Deutsch (`DE`)** y **Latina — *Terminologia Anatomica* (`LA`)**.
 
 ![Encéfalo, globos oculares y pares craneales en 3D junto al árbol anatómico jerárquico de 4.484 nodos e inspector clínico](docs/images/06-encefalo-arbol.png)
+
+---
+
+### 5. Fisiología 3D en Vivo (8 sistemas), Patologías 4D acopladas y Control `Cuerpo XX%`
+
+El motor WebGL2 fue extendido con un pipeline de **3 pasadas** (*Opaco → Efectos 3D con oclusión real → Rayos X translúcidos*) y **shaders GLSL3 en GPU** (`25 grupos anatómicos` y `55 uniforms`) alimentados por anclajes y trayectorias 3D reales extraídas de los GLB (`49 órganos`, `53 rutas`, `44 nodos corticales` y `58 ganglios`):
+
+- **Sistema Circulatorio:** latido cardíaco fisiológico (*aurículas → ventrículos* con torsión apical), onda arterial pulsátil, flujo rojo oxigenado (`O₂`) y azul venoso (`CO₂`) por 19 arterias/venas y **monitor ECG en vivo** configurable (`45–160 LPM`).
+- **Sistema Respiratorio:** expansión pulmonar tridimensional contenida dentro de la caja torácica, descenso del diafragma, apertura costal en *asa de balde* y flujo aéreo bidireccional (`O₂` cian / `CO₂` violeta) con medidor de volumen pulmonar (`8–32 RPM`).
+- **Actividad Cerebral y Nerviosa:** **5 modos cognitivos** (*Global*, *Visión*, *Lenguaje — Broca y Wernicke*, *Motor* y *Memoria*), ondas EEG corticales por lóbulo, **conectoma sináptico 3D interno** e impulsos nerviosos por médula, pares craneales y extremidades.
+- **Digestivo, Urinario, Endocrino, Linfático y Locomotor/Piel:** peristalsis GI con bilis/páncreas/vena porta; filtración glomerular, peristalsis ureteral y llenado/micción vesical; **4 ejes hormonales** (*Estrés HPA, Insulina, Tiroides, Circadiano*); drenaje linfático por 163 cadenas ganglionares; EMG isométrica, hematopoyesis en médula ósea y termorregulación cutánea.
+- **Acoplamiento clínico 4D (32 / 32 patologías):** al abrir cualquier patología y cambiar entre `Estadio 0 → 3`, el modelo 3D refleja en tiempo real la alteración fisiopatológica (elevación ST en infarto, temblor auricular en FA, colapso pulmonar unilateral en neumotórax, silencio cortical + penumbra hipóxica en ACV, tormenta epiléptica >36 Hz, cálculo obstructivo en uréter izquierdo con caída de TFG, porosidad trabecular en osteoporosis, etc.).
+- **Control interactivo `Cuerpo XX% ▾`:** deslizador continuo de `0 %` a `100 %` para pelar progresivamente las 11 capas anatómicas desde el núcleo esquelético hasta la piel externa, o activar/desactivar capas individuales en un clic.
+
+| Circulatorio en vivo (Latido + Flujo O₂/CO₂ + ECG) | Respiratorio en vivo (Pulmones + Diafragma + Flujo aéreo) |
+| :---: | :---: |
+| ![Fisiología 3D del Sistema Circulatorio con flujo arterial/venoso y ECG en vivo](docs/images/07-fisiologia-circulatorio.png) | ![Fisiología 3D del Sistema Respiratorio con expansión pulmonar contenida dentro de las costillas y flujo aéreo](docs/images/08-fisiologia-respiratorio.png) |
+
+| Actividad Cerebral 3D (Modo Lenguaje · Broca/Wernicke + Conectoma) | Patología 4D Acoplada (Litiasis Renal · Cálculo izquierdo + TFG) |
+| :---: | :---: |
+| ![Actividad cerebral 3D en modo Lenguaje con ondas corticales, conectoma interno e impulsos nerviosos](docs/images/09-fisiologia-cerebro.png) | ![Patología 4D acoplada a fisiología 3D en Litiasis Renal estadio Irreversible con cálculo ureteral izquierdo y caída de TFG](docs/images/10-patologia-4d-fisiologia.png) |
+
+![Control interactivo de porcentaje corporal Cuerpo XX% con deslizador 0–100 % y selector por capas anatómicas](docs/images/11-cuerpo-porcentaje-capas.png)
 
 ---
 
@@ -156,20 +179,28 @@ Para el estudio sistemático en profundidad, el atlas combina tres herramientas 
 
 ```text
 atlas-anatomico-3d/
-├── docs/images/                    # Capturas de pantalla del README
+├── docs/images/                    # 11 capturas verificadas del README (anatomía, 4D y fisiología)
+├── scripts/
+│   └── extract-physiology-anchors.mjs # Extractor offline de 49 órganos, 53 rutas y 102 nodos desde GLB
 ├── public/
 │   ├── anatomy-data/               # Modelos GLB y manifiesto 3D (~96 MB, generados en npm install)
 │   └── pathology-images/           # 58 estudios médicos reales locales con licencia abierta
 ├── src/
-│   ├── App.tsx                     # Orquestador del visor WebGL2, barra superior, sidebar y cámara
+│   ├── App.tsx                     # Orquestador del visor WebGL2, fisiología 3D, cobertura y patologías
+│   ├── engine/
+│   │   ├── atlas/                  # Motor WebGL2 extensible (AtlasViewer, AtlasRenderer 3-pass, GLSL3)
+│   │   └── physiology/             # PhysiologyController, 8 efectos 3D y 32/32 perfiles patológicos 4D
 │   ├── components/
 │   │   ├── AnatomyTree.tsx         # Árbol jerárquico interactivo de ~4.484 nodos
+│   │   ├── BodyCoverageControl.tsx # Selector interactivo Cuerpo 0–100 % y disección por capas
+│   │   ├── PhysiologyPanel.tsx     # Panel Fisiología 3D (8 sistemas, ECG/EEG/TFG, modos y presets)
 │   │   ├── InspectorPanel.tsx      # Ficha anatómica, controles de disección y notas clínicas
-│   │   ├── PathologyPanel.tsx      # Panel de patologías, evolución 4D, carrusel y lightbox
+│   │   ├── PathologyPanel.tsx      # Panel de patologías, evolución 4D con fisiología viva y lightbox
 │   │   ├── PathologyDiagram.tsx    # Diagramas SVG interactivos comparativos por estadio
 │   │   └── AttributionDialog.tsx   # Modal de créditos, licencias y atajos de teclado
 │   ├── data/
 │   │   ├── anatomySpanish.ts       # 13 sistemas, 10 láminas curadas, sinónimos y notas clínicas
+│   │   ├── physiologyAnchors.json  # Coordenadas 3D exactas (órganos, vasos, vías, conectoma y ganglios)
 │   │   ├── pathologies.ts          # Primer conjunto de 18 patologías clínicas
 │   │   ├── extraPathologies.ts     # Ampliación con 14 patologías adicionales (total: 32)
 │   │   ├── pathologyProgression.ts # Estadios 4D, tiempos, punto de no retorno y desenlaces
@@ -177,6 +208,7 @@ atlas-anatomico-3d/
 │   │   └── pathologyImages.ts      # Metadatos, descripciones y licencias de las 58 imágenes reales
 │   ├── i18n/
 │   │   ├── translations.ts         # Interfaz y etiquetas traducidas a ES, EN, PT, FR, DE y LA
+│   │   ├── physiologyTranslations.ts # Traducciones de Fisiología 3D y telemetría clínica
 │   │   ├── pathologyTranslations.ts# Traducciones de patologías y estadios clínicos
 │   │   └── helpers.ts              # Resolución de idioma, etiquetas y búsqueda multilingüe
 │   └── styles/

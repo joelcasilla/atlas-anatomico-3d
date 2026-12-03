@@ -6,7 +6,23 @@ import {
   type AtlasViewer,
   type ProgressEvent,
   type StandardView,
-} from '@authorod/svitylo-3d-anatomy-atlas/core';
+} from './engine/atlas';
+import {
+  DEFAULT_PHYSIOLOGY_CONFIG,
+  NORMAL_PATHOLOGY_MODIFIERS,
+  PhysiologyController,
+  resolvePathologySimulation,
+  type PhysiologyConfig,
+  type PhysiologySystemKey,
+  type PhysiologyTelemetry,
+} from './engine/physiology';
+import type { DiseaseStageIndex } from './data/pathologyProgression';
+import { PHYSIOLOGY_STRINGS } from './i18n/physiologyTranslations';
+import { PhysiologyPanel } from './components/PhysiologyPanel';
+import {
+  BODY_COVERAGE_LAYERS,
+  BodyCoverageControl,
+} from './components/BodyCoverageControl';
 import {
   Activity,
   BookOpen,
@@ -81,10 +97,30 @@ function getInitialLang(): AppLang {
 export const App: React.FC = () => {
   const stageRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<AtlasViewer | null>(null);
+  const physiologyRef = useRef<PhysiologyController | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const [lang, setLang] = useState<AppLang>(getInitialLang);
   const ui = UI_STRINGS[lang];
+  const physUi = PHYSIOLOGY_STRINGS[lang];
+
+  // Live 3D Physiology animation state
+  const [physPanelOpen, setPhysPanelOpen] = useState(false);
+  const [physConfig, setPhysConfig] = useState<PhysiologyConfig>(DEFAULT_PHYSIOLOGY_CONFIG);
+  const [physTelemetry, setPhysTelemetry] = useState<PhysiologyTelemetry>({
+    heartPhase: 'diastole',
+    ecgSample: 0,
+    breathPhase: 'inspiration',
+    lungVolumePct: 0,
+    brainWaveHz: 10.5,
+    giMotilityCpm: 9,
+    gfrMlMin: 105,
+    bladderFillPct: 35,
+    bladderPhase: 'filling',
+    lymphDrainPct: 100,
+    emgLoadPct: 45,
+    skinTempC: 36.6,
+  });
 
   const [catalog, setCatalog] = useState<AtlasCatalog | null>(null);
   const [webglError, setWebglError] = useState<string | null>(null);
@@ -132,6 +168,26 @@ export const App: React.FC = () => {
   const applyPlate = useCallback(async (viewer: AtlasViewer, plate: CuratedPlate) => {
     setActivePlate(plate.id);
     setActivePathology(null);
+    setPhysConfig((prev) => {
+      if (!prev.pathology.pathologyId) return prev;
+      const next = {
+        ...prev,
+        circulatory: false,
+        respiratory: false,
+        nervous: false,
+        digestive: false,
+        urinary: false,
+        endocrine: false,
+        lymphatic: false,
+        locomotor: false,
+        playing: false,
+        bpm: 72,
+        rpm: 14,
+        pathology: { ...NORMAL_PATHOLOGY_MODIFIERS },
+      };
+      physiologyRef.current?.setConfig(next);
+      return next;
+    });
     if (plate.mode === 'all') {
       viewer.clearIsolation({ source: 'ui' });
       viewer.exitSurroundings({ source: 'ui' });
@@ -200,6 +256,179 @@ export const App: React.FC = () => {
     }
   }, []);
 
+  // Update live 3D physiology animation config
+  const updatePhysiology = useCallback((partial: Partial<PhysiologyConfig>) => {
+    setPhysConfig((prev) => {
+      const next = { ...prev, ...partial };
+      physiologyRef.current?.setConfig(next);
+      return next;
+    });
+  }, []);
+
+  // Phase 3-5: Automatically adapt live 3D physiology for all 32 pathologies & 4D stages
+  const handlePathologyStageChange = useCallback(
+    (pathologyId: string, stage: DiseaseStageIndex) => {
+      const sim = resolvePathologySimulation(pathologyId, stage);
+      if (sim) {
+        updatePhysiology({
+          circulatory: sim.circulatory,
+          respiratory: sim.respiratory,
+          nervous: sim.nervous,
+          digestive: sim.digestive,
+          urinary: sim.urinary,
+          endocrine: sim.endocrine,
+          lymphatic: sim.lymphatic,
+          locomotor: sim.locomotor,
+          bpm: sim.bpm,
+          rpm: sim.rpm,
+          brainMode: sim.brainMode,
+          endocrineAxis: sim.endocrineAxis,
+          locomotorMode: sim.locomotorMode,
+          pathology: sim.modifiers,
+          playing: true,
+        });
+      } else {
+        updatePhysiology({
+          circulatory: false,
+          respiratory: false,
+          nervous: false,
+          digestive: false,
+          urinary: false,
+          endocrine: false,
+          lymphatic: false,
+          locomotor: false,
+          playing: false,
+          pathology: { ...NORMAL_PATHOLOGY_MODIFIERS },
+        });
+      }
+    },
+    [updatePhysiology],
+  );
+
+  // Close pathology panel and restore healthy physiology modifiers
+  const handleClosePathology = useCallback(() => {
+    setActivePathology(null);
+    updatePhysiology({
+      circulatory: false,
+      respiratory: false,
+      nervous: false,
+      digestive: false,
+      urinary: false,
+      endocrine: false,
+      lymphatic: false,
+      locomotor: false,
+      playing: false,
+      bpm: 72,
+      rpm: 14,
+      pathology: { ...NORMAL_PATHOLOGY_MODIFIERS },
+    });
+  }, [updatePhysiology]);
+
+  // Load optimal 3D anatomy & camera framing for all 8 animated physiological systems
+  const focusPhysiologySystem = useCallback(
+    async (system: PhysiologySystemKey) => {
+      const viewer = viewerRef.current;
+      if (!viewer) return;
+      setActivePlate('');
+      setActivePathology(null);
+      const cleanPatho = { ...NORMAL_PATHOLOGY_MODIFIERS };
+
+      if (system === 'circulatory') {
+        await viewer.reset();
+        await viewer.addStructures(['cardiovascular'], { select: false, focus: false, source: 'ui' });
+        viewer.setTransparency(0, { source: 'ui' });
+        setTransparency(0);
+        viewer.frameAll({ animate: true });
+        viewer.setView('anterior', { animate: true });
+        updatePhysiology({ circulatory: true, playing: true, pathology: cleanPatho });
+      } else if (system === 'respiratory') {
+        await viewer.reset();
+        await viewer.addStructures(
+          ['visceral.respiratory_system', 'muscular.diaphragm', 'skeletal.thoracic_skeleton'],
+          { select: false, focus: false, source: 'ui' },
+        );
+        await viewer.selectStructure('visceral.tracheobronchial_tree', { source: 'ui', focus: true, ensureVisible: false });
+        viewer.setTransparency(0.62, { source: 'ui' });
+        setTransparency(viewer.transparency);
+        viewer.setView('anterior', { animate: true });
+        updatePhysiology({ respiratory: true, playing: true, pathology: cleanPatho });
+      } else if (system === 'nervous') {
+        await viewer.reset();
+        await viewer.addStructures(
+          ['nervous.brain', 'nervous.spinal_cord', 'nervous.cranial_nerves', 'nervous.spinal_nerves'],
+          { select: false, focus: false, source: 'ui' },
+        );
+        await viewer.selectStructure('nervous.brainstem', { source: 'ui', focus: false, ensureVisible: false });
+        viewer.focus(['nervous.brain'], { animate: true, padding: 1.35 });
+        viewer.setTransparency(0.56, { source: 'ui' });
+        setTransparency(viewer.transparency);
+        viewer.setView('anterior', { animate: true });
+        updatePhysiology({ nervous: true, playing: true, pathology: cleanPatho });
+      } else if (system === 'digestive') {
+        await viewer.reset();
+        await viewer.addStructures(
+          ['visceral.digestive_system', 'cardiovascular.hepatic_portal_vein'],
+          { select: false, focus: false, source: 'ui' },
+        );
+        await viewer.selectStructure('visceral.stomach', { source: 'ui', focus: false, ensureVisible: false });
+        viewer.frameAll({ animate: true });
+        viewer.setTransparency(0.45, { source: 'ui' });
+        setTransparency(viewer.transparency);
+        viewer.setView('anterior', { animate: true });
+        updatePhysiology({ digestive: true, playing: true, pathology: cleanPatho });
+      } else if (system === 'urinary') {
+        await viewer.reset();
+        await viewer.addStructures(
+          ['visceral.urinary_system', 'cardiovascular.abdominal_aorta', 'cardiovascular.left_renal_artery', 'cardiovascular.right_renal_artery'],
+          { select: false, focus: false, source: 'ui' },
+        );
+        await viewer.selectStructure('visceral.urinary_bladder', { source: 'ui', focus: false, ensureVisible: false });
+        viewer.frameAll({ animate: true });
+        viewer.setTransparency(0.48, { source: 'ui' });
+        setTransparency(viewer.transparency);
+        viewer.setView('anterior', { animate: true });
+        updatePhysiology({ urinary: true, playing: true, pathology: cleanPatho });
+      } else if (system === 'endocrine') {
+        await viewer.reset();
+        await viewer.addStructures(
+          ['visceral.endocrine_glands', 'visceral.pancreas', 'visceral.liver', 'cardiovascular.heart', 'cardiovascular.aorta'],
+          { select: false, focus: false, source: 'ui' },
+        );
+        await viewer.selectStructure('visceral.thyroid_gland', { source: 'ui', focus: false, ensureVisible: false });
+        viewer.frameAll({ animate: true });
+        viewer.setTransparency(0.45, { source: 'ui' });
+        setTransparency(viewer.transparency);
+        viewer.setView('anterior', { animate: true });
+        updatePhysiology({ endocrine: true, playing: true, pathology: cleanPatho });
+      } else if (system === 'lymphatic') {
+        await viewer.reset();
+        await viewer.addStructures(['lymphoid', 'skeletal.thoracic_skeleton'], { select: false, focus: false, source: 'ui' });
+        await viewer.selectStructure('lymphoid.spleen', { source: 'ui', focus: false, ensureVisible: false });
+        viewer.frameAll({ animate: true });
+        viewer.setTransparency(0.55, { source: 'ui' });
+        setTransparency(viewer.transparency);
+        viewer.setView('anterior', { animate: true });
+        updatePhysiology({ lymphatic: true, playing: true, pathology: cleanPatho });
+      } else {
+        await viewer.reset();
+        const mode = physConfig.locomotorMode;
+        const ids =
+          mode === 'thermal'
+            ? ['regions']
+            : mode === 'marrow'
+              ? ['skeletal', 'joints']
+              : ['muscular', 'skeletal', 'joints', 'insertions'];
+        await viewer.addStructures(ids, { select: false, focus: false, source: 'ui' });
+        viewer.setTransparency(0, { source: 'ui' });
+        setTransparency(0);
+        viewer.frameAll({ animate: true });
+        viewer.setView('anterior', { animate: true });
+        updatePhysiology({ locomotor: true, playing: true, pathology: cleanPatho });
+      }
+    },
+    [updatePhysiology, physConfig.locomotorMode],
+  );
+
   // Initialize headless WebGL2 viewer
   useEffect(() => {
     const container = stageRef.current;
@@ -239,6 +468,9 @@ export const App: React.FC = () => {
 
         instance = viewer;
         viewerRef.current = viewer;
+        const phys = new PhysiologyController(viewer);
+        phys.onTelemetry((tel) => setPhysTelemetry(tel));
+        physiologyRef.current = phys;
         setCatalog(viewer.catalog);
         setViewerReady(true);
 
@@ -283,6 +515,10 @@ export const App: React.FC = () => {
       disposed = true;
       abort.abort();
       for (const u of unsubs) u();
+      if (physiologyRef.current) {
+        physiologyRef.current.dispose();
+        physiologyRef.current = null;
+      }
       if (instance) {
         instance.dispose();
         viewerRef.current = null;
@@ -348,6 +584,58 @@ export const App: React.FC = () => {
       await viewer.show(sys.structureIds, { source: 'ui' });
     }
   };
+
+  // Apply body coverage percentage (0% = hide all, 1..99% = peel anatomical layers, 100% = full body)
+  const handleApplyBodyPercentage = useCallback(async (pct: number) => {
+    const viewer = viewerRef.current;
+    if (!viewer) return;
+    setActivePlate(pct >= 100 ? 'full-body' : '');
+    setActivePathology(null);
+
+    if (pct <= 0) {
+      viewer.clearIsolation({ source: 'ui' });
+      viewer.exitSurroundings({ source: 'ui' });
+      await viewer.reset();
+      return;
+    }
+
+    if (pct >= 100) {
+      viewer.clearIsolation({ source: 'ui' });
+      viewer.exitSurroundings({ source: 'ui' });
+      await viewer.loadAll();
+      viewer.showHidden({ source: 'ui' });
+      return;
+    }
+
+    viewer.clearIsolation({ source: 'ui' });
+    viewer.exitSurroundings({ source: 'ui' });
+
+    const toShow: string[] = [];
+    const toHide: string[] = [];
+    for (const layer of BODY_COVERAGE_LAYERS) {
+      if (layer.threshold <= pct) {
+        toShow.push(...layer.structureIds);
+      } else {
+        toHide.push(...layer.structureIds);
+      }
+    }
+    // Ensure at least skeletal core is shown for 1..9%
+    if (toShow.length === 0) {
+      const first = BODY_COVERAGE_LAYERS[0]!;
+      toShow.push(...first.structureIds);
+      const idx = toHide.indexOf(first.structureIds[0]!);
+      if (idx >= 0) toHide.splice(idx, first.structureIds.length);
+    }
+    // Also hide optional reproductive/insertions below 100%
+    toHide.push('visceral.genital_systems', 'insertions');
+
+    if (toShow.length > 0) {
+      await viewer.show(toShow, { source: 'ui' });
+    }
+    if (toHide.length > 0) {
+      viewer.hide(toHide, { source: 'ui' });
+    }
+  }, []);
 
   const handleSoloSystem = async (sys: SystemDefinition) => {
     const viewer = viewerRef.current;
@@ -496,6 +784,16 @@ export const App: React.FC = () => {
     { id: 'inferior', label: ui.viewInf },
   ];
 
+  const anyPhysActive =
+    physConfig.circulatory ||
+    physConfig.respiratory ||
+    physConfig.nervous ||
+    physConfig.digestive ||
+    physConfig.urinary ||
+    physConfig.endocrine ||
+    physConfig.lymphatic ||
+    physConfig.locomotor;
+
   const activeLocalizedPathology = activePathology
     ? localizePathology(activePathology, lang)
     : null;
@@ -618,19 +916,13 @@ export const App: React.FC = () => {
             </select>
           </label>
 
-          <button
-            type="button"
-            className="btn-accent"
+          <BodyCoverageControl
+            lang={lang}
             disabled={!viewerReady}
-            onClick={() => {
-              const fullPlate = CURATED_PLATES.find((p) => p.id === 'full-body');
-              if (viewerRef.current && fullPlate) applyPlate(viewerRef.current, fullPlate);
-            }}
-            title={ui.fullBodyTitle}
-          >
-            <Sparkles size={14} />
-            {ui.fullBodyBtn}
-          </button>
+            isSystemVisible={isSystemVisible}
+            onApplyPercentage={handleApplyBodyPercentage}
+            onToggleSystem={handleToggleSystem}
+          />
 
           <button
             type="button"
@@ -985,9 +1277,38 @@ export const App: React.FC = () => {
             </div>
           )}
 
-          {/* Active Dissection & Pathology Banner Pills */}
-          {(activeLocalizedPathology || isIsolated || hiddenCount > 0) && (
+          {/* Active Dissection, Physiology & Pathology Banner Pills */}
+          {(activeLocalizedPathology ||
+            isIsolated ||
+            hiddenCount > 0 ||
+            (!physPanelOpen && physConfig.playing && anyPhysActive)) && (
             <div className="stage-status-pills">
+              {!physPanelOpen && physConfig.playing && anyPhysActive && (
+                <div className="stage-pill">
+                  <span className="phys-live-dot live" />
+                  <span>
+                    {physUi.activeBanner(
+                      [
+                        physConfig.circulatory ? physUi.circTitle : null,
+                        physConfig.respiratory ? physUi.respTitle : null,
+                        physConfig.nervous ? physUi.nervTitle : null,
+                        physConfig.digestive ? physUi.digTitle : null,
+                        physConfig.urinary ? physUi.uriTitle : null,
+                        physConfig.endocrine ? physUi.endoTitle : null,
+                        physConfig.lymphatic ? physUi.lymphTitle : null,
+                        physConfig.locomotor ? physUi.locoTitle : null,
+                      ].filter((x): x is string => Boolean(x)),
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    className="stage-pill-btn"
+                    onClick={() => setPhysPanelOpen(true)}
+                  >
+                    {physUi.dockBtn}
+                  </button>
+                </div>
+              )}
               {activeLocalizedPathology && (
                 <div className="stage-pill pathology-stage-banner">
                   <Stethoscope size={13} color="#fda4af" />
@@ -995,7 +1316,7 @@ export const App: React.FC = () => {
                   <button
                     type="button"
                     className="stage-pill-btn"
-                    onClick={() => setActivePathology(null)}
+                    onClick={handleClosePathology}
                   >
                     {ui.close}
                   </button>
@@ -1053,8 +1374,35 @@ export const App: React.FC = () => {
             <div ref={stageRef} className="atlas-canvas-host" />
           )}
 
-          {/* Bottom Camera & X-Ray Control Dock */}
+          {/* Live 3D Physiology Controls Overlay */}
+          <PhysiologyPanel
+            open={physPanelOpen}
+            lang={lang}
+            config={physConfig}
+            telemetry={physTelemetry}
+            linkedPathologyName={activeLocalizedPathology?.name ?? null}
+            onUpdate={updatePhysiology}
+            onFocusSystem={focusPhysiologySystem}
+            onClose={() => setPhysPanelOpen(false)}
+          />
+
+          {/* Bottom Camera, Physiology & X-Ray Control Dock */}
           <div className="viewport-dock" role="toolbar">
+            <button
+              type="button"
+              className={`dock-btn phys-dock-btn ${
+                physConfig.playing && anyPhysActive ? 'running' : physPanelOpen ? 'active' : ''
+              }`}
+              title={physUi.dockBtnTitle}
+              onClick={() => setPhysPanelOpen((v) => !v)}
+            >
+              <span className={`phys-live-dot ${physConfig.playing && anyPhysActive ? 'live' : ''}`} />
+              <Activity size={13} />
+              <span>{physUi.dockBtn}</span>
+            </button>
+
+            <div className="dock-divider" />
+
             <div className="dock-group">
               <Compass size={14} color="#657489" style={{ marginRight: 4 }} />
               {views.map((v) => (
@@ -1134,7 +1482,11 @@ export const App: React.FC = () => {
             pathology={activePathology}
             lang={lang}
             catalog={catalog}
-            onClose={() => setActivePathology(null)}
+            physConfig={physConfig}
+            physTelemetry={physTelemetry}
+            onStageChange={handlePathologyStageChange}
+            onToggleSimPlaying={() => updatePhysiology({ playing: !physConfig.playing })}
+            onClose={handleClosePathology}
             onFocusStructure={(id) => handleSelectStructure(id, true)}
             onRefocusPathology={applyPathology}
           />

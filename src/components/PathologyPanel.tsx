@@ -1,21 +1,30 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { AtlasCatalog } from '@authorod/svitylo-3d-anatomy-atlas/core';
 import {
+  Activity,
   AlertCircle,
   AlertTriangle,
+  Bone,
+  Brain,
   Camera,
   ChevronLeft,
   ChevronRight,
   Crosshair,
+  Droplets,
   ExternalLink,
   Eye,
   EyeOff,
+  Flame,
+  Heart,
   Maximize2,
   Pause,
   Play,
   ScanLine,
+  Shield,
   Skull,
   Stethoscope,
+  Utensils,
+  Wind,
   X,
 } from 'lucide-react';
 import type { PathologyEntry } from '../data/pathologies';
@@ -26,14 +35,25 @@ import {
 import { getClinicalGallery } from '../data/pathologyImages';
 import { ANATOMY_SYSTEMS } from '../data/anatomySpanish';
 import { UI_STRINGS, type AppLang } from '../i18n/translations';
+import { PHYSIOLOGY_STRINGS } from '../i18n/physiologyTranslations';
 import { localizePathology } from '../i18n/pathologyTranslations';
 import { formatLocalizedLabel, getLocalizedSystem } from '../i18n/helpers';
+import {
+  getPathologySimSummary,
+  resolvePathologySimulation,
+  type PhysiologyConfig,
+  type PhysiologyTelemetry,
+} from '../engine/physiology';
 import { PathologyDiagram } from './PathologyDiagram';
 
 interface PathologyPanelProps {
   pathology: PathologyEntry;
   lang: AppLang;
   catalog: AtlasCatalog | null;
+  physConfig: PhysiologyConfig;
+  physTelemetry: PhysiologyTelemetry;
+  onStageChange: (pathologyId: string, stage: DiseaseStageIndex) => void;
+  onToggleSimPlaying: () => void;
   onClose: () => void;
   onFocusStructure: (id: string) => void;
   onRefocusPathology: (pathology: PathologyEntry) => void;
@@ -46,6 +66,10 @@ export const PathologyPanel: React.FC<PathologyPanelProps> = ({
   pathology,
   lang,
   catalog,
+  physConfig,
+  physTelemetry,
+  onStageChange,
+  onToggleSimPlaying,
   onClose,
   onFocusStructure,
   onRefocusPathology,
@@ -56,7 +80,23 @@ export const PathologyPanel: React.FC<PathologyPanelProps> = ({
   const [isPlaying, setIsPlaying] = useState(false);
   const [revealedSensitive, setRevealedSensitive] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [miniEcg, setMiniEcg] = useState<number[]>(() => Array(48).fill(0));
+  const miniEcgRef = useRef<number[]>(Array(48).fill(0));
   const lightboxRef = useRef<HTMLDialogElement>(null);
+
+  // Sync live 3D physiology simulation whenever pathology or 4D stage changes
+  useEffect(() => {
+    onStageChange(pathology.id, stage);
+  }, [pathology.id, stage, onStageChange]);
+
+  // Rolling mini ECG buffer when a circulatory pathology simulation is active
+  useEffect(() => {
+    if (!physConfig.circulatory || !physConfig.playing) return;
+    const next = miniEcgRef.current.slice(1);
+    next.push(physTelemetry.ecgSample);
+    miniEcgRef.current = next;
+    setMiniEcg(next);
+  }, [physTelemetry, physConfig.circulatory, physConfig.playing]);
 
   // Reset stage, gallery index & sensitive blur state when switching pathology
   useEffect(() => {
@@ -96,7 +136,12 @@ export const PathologyPanel: React.FC<PathologyPanelProps> = ({
   }, [isPlaying]);
 
   const ui = UI_STRINGS[lang];
+  const physUi = PHYSIOLOGY_STRINGS[lang];
   const loc = localizePathology(pathology, lang);
+  const liveSim = resolvePathologySimulation(pathology.id, stage);
+  const miniEcgPolyline = miniEcg
+    .map((v, idx) => `${((idx / 47) * 200).toFixed(1)},${(22 - v * 16).toFixed(1)}`)
+    .join(' ');
   const progression = getPathologyProgression(pathology.id, lang);
   const currentStage = progression.stages[stage];
   const gallery = getClinicalGallery(pathology.id, lang);
@@ -374,6 +419,112 @@ export const PathologyPanel: React.FC<PathologyPanelProps> = ({
             )
           )}
         </div>
+
+        {/* Live 3D Physiological Simulation Coupled to 4D Disease Stage */}
+        {liveSim && (
+          <div className={`patho-sim-card ${physConfig.playing ? 'live' : ''}`}>
+            <div className="patho-sim-head">
+              <div className="patho-sim-title-row">
+                <span className={`phys-live-dot ${physConfig.playing ? 'live' : ''}`} />
+                <span className="patho-sim-title">{physUi.pathologySimTitle}</span>
+              </div>
+              <button
+                type="button"
+                className={`patho-sim-toggle ${physConfig.playing ? 'active' : ''}`}
+                onClick={onToggleSimPlaying}
+              >
+                {physConfig.playing ? <Pause size={11} /> : <Play size={11} />}
+                <span>{physConfig.playing ? physUi.pathologySimActive : physUi.pathologySimPaused}</span>
+              </button>
+            </div>
+
+            <p className="patho-sim-summary">{getPathologySimSummary(liveSim, lang)}</p>
+
+            <div className="patho-sim-vitals">
+              {liveSim.circulatory && (
+                <span className="patho-vital-pill circ">
+                  <Heart size={11} />
+                  <span>{physConfig.bpm} {physUi.bpmUnit}</span>
+                  <small>· {physUi.heartPhases[physTelemetry.heartPhase]}</small>
+                </span>
+              )}
+              {liveSim.respiratory && (
+                <span className="patho-vital-pill resp">
+                  <Wind size={11} />
+                  <span>{physConfig.rpm} {physUi.rpmUnit}</span>
+                  <small>· {physUi.breathPhases[physTelemetry.breathPhase]} ({physTelemetry.lungVolumePct}%)</small>
+                </span>
+              )}
+              {liveSim.nervous && (
+                <span className="patho-vital-pill nerv">
+                  <Brain size={11} />
+                  <span>EEG {physTelemetry.brainWaveHz} Hz</span>
+                </span>
+              )}
+              {liveSim.digestive && (
+                <span className="patho-vital-pill dig">
+                  <Utensils size={11} />
+                  <span>{physUi.digMotilityLabel} {physTelemetry.giMotilityCpm} cpm</span>
+                </span>
+              )}
+              {liveSim.urinary && (
+                <span className="patho-vital-pill uri">
+                  <Droplets size={11} />
+                  <span>{physUi.gfrLabel} {physTelemetry.gfrMlMin} mL/m</span>
+                  <small>· {physUi.bladderLabel} {physTelemetry.bladderFillPct}%</small>
+                </span>
+              )}
+              {liveSim.endocrine && (
+                <span className="patho-vital-pill endo">
+                  <Flame size={11} />
+                  <span>{physUi.endocrineAxes[liveSim.endocrineAxis].label}</span>
+                </span>
+              )}
+              {liveSim.lymphatic && (
+                <span className="patho-vital-pill lymph">
+                  <Shield size={11} />
+                  <span>{physUi.lymphDrainLabel} {physTelemetry.lymphDrainPct}%</span>
+                </span>
+              )}
+              {liveSim.locomotor && (
+                <span className="patho-vital-pill loco">
+                  <Bone size={11} />
+                  <span>{physUi.locomotorModes[liveSim.locomotorMode].label}</span>
+                  {liveSim.locomotorMode === 'thermal' ? (
+                    <small>· {physTelemetry.skinTempC} °C</small>
+                  ) : (
+                    <small>· EMG {physTelemetry.emgLoadPct}%</small>
+                  )}
+                </span>
+              )}
+            </div>
+
+            {liveSim.circulatory && (
+              <div className="patho-mini-ecg">
+                <svg viewBox="0 0 200 30" preserveAspectRatio="none" className="phys-ecg-svg">
+                  <line x1="0" y1="22" x2="200" y2="22" stroke="rgba(244,63,94,0.16)" strokeWidth="1" />
+                  <polyline
+                    fill="none"
+                    stroke="#fb7185"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    points={miniEcgPolyline}
+                  />
+                </svg>
+              </div>
+            )}
+
+            {liveSim.respiratory && (
+              <div className="phys-lung-bar-track" style={{ marginTop: 4 }}>
+                <div
+                  className={`phys-lung-bar-fill ${physTelemetry.breathPhase}`}
+                  style={{ width: `${Math.max(6, physTelemetry.lungVolumePct)}%` }}
+                />
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Irreversible Point & Possible Final Outcome Card */}
         <div className={`terminal-outcome-card ${stage === 3 ? 'highlighted' : ''}`}>

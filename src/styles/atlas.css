@@ -2074,3 +2074,1002 @@ input:focus-visible {
     justify-content: center;
   }
 }
+
+
+/* ============================================================
+ * Live 3D Physiology Panel & Controls
+ * ============================================================ */
+.dock-btn.phys-dock-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  font-weight: 600;
+  color: #e2e8f0;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  background: rgba(56, 189, 248, 0.08);
+}
+
+.dock-btn.phys-dock-btn:hover {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.5);
+}
+
+.dock-btn.phys-dock-btn.running {
+  background: linear-gradient(135deg, rgba(244, 63, 94, 0.22), rgba(56, 189, 248, 0.22));
+  border-color: rgba(56, 189, 248, 0.65);
+  color: #f8fafc;
+}
+
+.phys-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #64748b;
+  flex-shrink: 0;
+  transition: background 180ms ease;
+}
+
+.phys-live-dot.live {
+  background: #22c55e;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.25);
+  animation: phys-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes phys-pulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.6;
+    transform: scale(1.25);
+  }
+}
+
+.phys-panel {
+  position: absolute;
+  left: 14px;
+  bottom: 132px;
+  width: 344px;
+  max-height: calc(100% - 188px);
+  display: flex;
+  flex-direction: column;
+  background: rgba(12, 17, 25, 0.92);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(226, 232, 240, 0.14);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.55);
+  z-index: 24;
+  overflow: hidden;
+}
+
+.phys-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 12px 10px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.phys-title-wrap {
+  min-width: 0;
+}
+
+.phys-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.phys-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.phys-subtitle {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.phys-transport {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px 6px;
+}
+
+.phys-play-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  transition: all 140ms ease;
+}
+
+.phys-play-btn:hover {
+  border-color: var(--accent-border);
+  background: var(--bg-surface-hover);
+}
+
+.phys-play-btn.active {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #bae6fd;
+}
+
+.phys-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+.phys-mini-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.phys-speed-group {
+  margin-left: auto;
+  display: inline-flex;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.phys-speed-chip {
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.phys-speed-chip.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.phys-presets {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  padding: 4px 12px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.phys-preset-chip {
+  height: 26px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  transition: all 120ms ease;
+}
+
+.phys-preset-chip:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.phys-preset-chip.active {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.42);
+  color: #bae6fd;
+}
+
+.phys-cards-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.phys-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 9px 10px;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.phys-card.active.circ {
+  border-color: rgba(244, 63, 94, 0.45);
+  background: linear-gradient(180deg, rgba(244, 63, 94, 0.08), rgba(18, 25, 37, 0.96));
+}
+
+.phys-card.active.resp {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.08), rgba(18, 25, 37, 0.96));
+}
+
+.phys-card.active.nerv {
+  border-color: rgba(234, 179, 8, 0.45);
+  background: linear-gradient(180deg, rgba(234, 179, 8, 0.08), rgba(18, 25, 37, 0.96));
+}
+
+.phys-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.phys-card-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  min-width: 0;
+  flex: 1;
+}
+
+.phys-card-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.phys-card-icon.circ {
+  background: rgba(244, 63, 94, 0.16);
+  color: #fb7185;
+}
+
+.phys-card-icon.resp {
+  background: rgba(56, 189, 248, 0.16);
+  color: #38bdf8;
+}
+
+.phys-card-icon.nerv {
+  background: rgba(234, 179, 8, 0.16);
+  color: #facc15;
+}
+
+.phys-card-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.phys-card-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.25;
+}
+
+.phys-card-sub {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.phys-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.phys-focus-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
+}
+
+.phys-focus-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.phys-switch {
+  width: 32px;
+  height: 18px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.24);
+  padding: 2px;
+  display: flex;
+  align-items: center;
+  transition: background 150ms ease;
+}
+
+.phys-switch.on.circ {
+  background: #f43f5e;
+}
+
+.phys-switch.on.resp {
+  background: #0ea5e9;
+}
+
+.phys-switch.on.nerv {
+  background: #eab308;
+}
+
+.phys-switch-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #ffffff;
+  transition: transform 150ms ease;
+}
+
+.phys-switch.on .phys-switch-thumb {
+  transform: translateX(14px);
+}
+
+.phys-card-body {
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px solid rgba(226, 232, 240, 0.07);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.phys-slider-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.phys-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.phys-badge.circ {
+  background: rgba(244, 63, 94, 0.16);
+  color: #fda4af;
+}
+
+.phys-badge.resp.inspiration {
+  background: rgba(56, 189, 248, 0.18);
+  color: #7dd3fc;
+}
+
+.phys-badge.resp.expiration {
+  background: rgba(192, 132, 252, 0.18);
+  color: #e9d5ff;
+}
+
+.phys-badge.nerv {
+  background: rgba(234, 179, 8, 0.16);
+  color: #fde047;
+}
+
+.phys-metric-val {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.phys-metric-val small {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.phys-slider {
+  width: 100%;
+  height: 4px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.phys-slider.circ {
+  accent-color: #f43f5e;
+}
+
+.phys-slider.resp {
+  accent-color: #38bdf8;
+}
+
+.phys-ecg-box {
+  height: 36px;
+  border-radius: 6px;
+  background: rgba(6, 9, 15, 0.72);
+  border: 1px solid rgba(244, 63, 94, 0.18);
+  overflow: hidden;
+}
+
+.phys-ecg-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.phys-lung-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.phys-lung-meter-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+}
+
+.phys-lung-bar-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(6, 9, 15, 0.75);
+  overflow: hidden;
+}
+
+.phys-lung-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 70ms linear;
+}
+
+.phys-lung-bar-fill.inspiration {
+  background: linear-gradient(90deg, #0ea5e9, #67e8f9);
+}
+
+.phys-lung-bar-fill.expiration {
+  background: linear-gradient(90deg, #8b5cf6, #c084fc);
+}
+
+.phys-brain-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.phys-mode-chip {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: rgba(6, 9, 15, 0.55);
+  border: 1px solid var(--border-subtle);
+}
+
+.phys-mode-chip:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.phys-mode-chip.active {
+  background: rgba(234, 179, 8, 0.2);
+  border-color: rgba(250, 204, 21, 0.55);
+  color: #fef08a;
+}
+
+.phys-mode-desc {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.phys-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.phys-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.phys-legend .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+.phys-layers-footer {
+  display: flex;
+  gap: 6px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border-subtle);
+  background: rgba(6, 9, 15, 0.35);
+}
+
+.phys-layer-chip {
+  flex: 1;
+  height: 26px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+
+.phys-layer-chip.active {
+  color: #bae6fd;
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.38);
+}
+
+@media (max-width: 1024px) {
+  .phys-panel {
+    left: 10px;
+    right: 10px;
+    width: auto;
+    bottom: 84px;
+    max-height: 54vh;
+  }
+}
+
+
+/* ============================================================
+ * Phase 3: Pathology-Coupled Live 3D Clinical Simulation Card
+ * ============================================================ */
+.phys-linked-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  background: rgba(244, 63, 94, 0.14);
+  border-bottom: 1px solid rgba(244, 63, 94, 0.28);
+  font-size: 11px;
+  font-weight: 600;
+  color: #fecdd3;
+}
+
+.phys-linked-reset {
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #fff;
+  background: rgba(244, 63, 94, 0.35);
+  border: 1px solid rgba(244, 63, 94, 0.55);
+  flex-shrink: 0;
+}
+
+.phys-linked-reset:hover {
+  background: rgba(244, 63, 94, 0.5);
+}
+
+.patho-sim-card {
+  background: linear-gradient(180deg, rgba(14, 24, 38, 0.96), rgba(11, 17, 27, 0.96));
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  border-radius: var(--radius-md);
+  padding: 10px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  transition: border-color 180ms ease;
+}
+
+.patho-sim-card.live {
+  border-color: rgba(244, 63, 94, 0.42);
+  box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.12) inset;
+}
+
+.patho-sim-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.patho-sim-title-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.patho-sim-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: 0.01em;
+}
+
+.patho-sim-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 23px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.patho-sim-toggle.active {
+  color: #fecdd3;
+  background: rgba(244, 63, 94, 0.18);
+  border-color: rgba(244, 63, 94, 0.48);
+}
+
+.patho-sim-summary {
+  margin: 0;
+  font-size: 11.5px;
+  color: #cbd5e1;
+  line-height: 1.4;
+}
+
+.patho-sim-vitals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.patho-vital-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.patho-vital-pill small {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  opacity: 0.85;
+}
+
+.patho-vital-pill.circ {
+  background: rgba(244, 63, 94, 0.15);
+  color: #fda4af;
+}
+
+.patho-vital-pill.resp {
+  background: rgba(56, 189, 248, 0.15);
+  color: #7dd3fc;
+}
+
+.patho-vital-pill.nerv {
+  background: rgba(234, 179, 8, 0.15);
+  color: #fde047;
+}
+
+.patho-mini-ecg {
+  height: 30px;
+  border-radius: 6px;
+  background: rgba(6, 9, 15, 0.78);
+  border: 1px solid rgba(244, 63, 94, 0.22);
+  overflow: hidden;
+}
+
+
+/* ============================================================
+ * Body Coverage Percentage & Layer-Peel Header Popover
+ * ============================================================ */
+.body-coverage-wrap {
+  position: relative;
+}
+
+.body-coverage-trigger {
+  gap: 6px;
+}
+
+.body-coverage-trigger.off {
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-strong);
+  box-shadow: none;
+}
+
+.body-coverage-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 292px;
+  background: rgba(12, 17, 25, 0.96);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.65);
+  padding: 12px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bc-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.bc-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.bc-sub {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  margin-top: 2px;
+  line-height: 1.35;
+}
+
+.bc-pct-badge {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.bc-pct-badge.off {
+  background: rgba(100, 116, 139, 0.16);
+  border-color: rgba(100, 116, 139, 0.32);
+  color: var(--text-muted);
+}
+
+.bc-slider-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bc-slider {
+  width: 100%;
+  height: 5px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.bc-presets {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+}
+
+.bc-preset-btn {
+  height: 24px;
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  transition: all 120ms ease;
+}
+
+.bc-preset-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.bc-preset-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.bc-layers-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  padding-top: 2px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.bc-layers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 215px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.bc-layer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid transparent;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  transition: all 120ms ease;
+}
+
+.bc-layer-row:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+.bc-layer-row.on {
+  background: var(--bg-surface);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.bc-layer-left,
+.bc-layer-right {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.bc-layer-thresh {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.bc-footer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.bc-foot-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 29px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  border: 1px solid var(--border-subtle);
+  transition: all 130ms ease;
+}
+
+.bc-foot-btn.danger {
+  background: rgba(244, 63, 94, 0.12);
+  border-color: rgba(244, 63, 94, 0.35);
+  color: #fda4af;
+}
+
+.bc-foot-btn.danger:hover {
+  background: rgba(244, 63, 94, 0.22);
+}
+
+.bc-foot-btn.primary {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: #bae6fd;
+}
+
+.bc-foot-btn.primary:hover {
+  background: rgba(56, 189, 248, 0.24);
+}
+
+
+/* ============================================================
+ * Phase 4 & 5 System Color Themes (Digestive, Urinary, Endocrine, Lymphatic, Locomotor)
+ * ============================================================ */
+.phys-card.active.dig {
+  border-color: rgba(245, 158, 11, 0.48);
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.09), rgba(18, 25, 37, 0.96));
+}
+.phys-card.active.uri {
+  border-color: rgba(250, 204, 21, 0.45);
+  background: linear-gradient(180deg, rgba(250, 204, 21, 0.08), rgba(18, 25, 37, 0.96));
+}
+.phys-card.active.endo {
+  border-color: rgba(192, 132, 252, 0.48);
+  background: linear-gradient(180deg, rgba(192, 132, 252, 0.09), rgba(18, 25, 37, 0.96));
+}
+.phys-card.active.lymph {
+  border-color: rgba(52, 211, 153, 0.48);
+  background: linear-gradient(180deg, rgba(52, 211, 153, 0.09), rgba(18, 25, 37, 0.96));
+}
+.phys-card.active.loco {
+  border-color: rgba(251, 146, 60, 0.48);
+  background: linear-gradient(180deg, rgba(251, 146, 60, 0.09), rgba(18, 25, 37, 0.96));
+}
+
+.phys-card-icon.dig { background: rgba(245, 158, 11, 0.16); color: #fbbf24; }
+.phys-card-icon.uri { background: rgba(250, 204, 21, 0.16); color: #fde047; }
+.phys-card-icon.endo { background: rgba(192, 132, 252, 0.16); color: #d8b4fe; }
+.phys-card-icon.lymph { background: rgba(52, 211, 153, 0.16); color: #34d399; }
+.phys-card-icon.loco { background: rgba(251, 146, 60, 0.16); color: #fb923c; }
+
+.phys-switch.on.dig { background: #f59e0b; }
+.phys-switch.on.uri { background: #eab308; }
+.phys-switch.on.endo { background: #a855f7; }
+.phys-switch.on.lymph { background: #10b981; }
+.phys-switch.on.loco { background: #f97316; }
+
+.phys-badge.dig { background: rgba(245, 158, 11, 0.18); color: #fde68a; }
+.phys-badge.uri { background: rgba(250, 204, 21, 0.18); color: #fef08a; }
+.phys-badge.lymph { background: rgba(52, 211, 153, 0.18); color: #6ee7b7; }
+
+.phys-lung-bar-fill.uri {
+  background: linear-gradient(90deg, #eab308, #fde047);
+}
+
+.phys-mode-chip.endo.active {
+  background: rgba(168, 85, 247, 0.22);
+  border-color: rgba(192, 132, 252, 0.58);
+  color: #f3e8ff;
+}
+.phys-mode-chip.loco.active {
+  background: rgba(249, 115, 22, 0.22);
+  border-color: rgba(251, 146, 60, 0.58);
+  color: #ffedd5;
+}
+
+.patho-vital-pill.dig { background: rgba(245, 158, 11, 0.16); color: #fde68a; }
+.patho-vital-pill.uri { background: rgba(250, 204, 21, 0.16); color: #fef08a; }
+.patho-vital-pill.endo { background: rgba(192, 132, 252, 0.16); color: #e9d5ff; }
+.patho-vital-pill.lymph { background: rgba(52, 211, 153, 0.16); color: #6ee7b7; }
+.patho-vital-pill.loco { background: rgba(251, 146, 60, 0.16); color: #fed7aa; }
