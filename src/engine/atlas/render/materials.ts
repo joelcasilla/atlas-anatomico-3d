@@ -427,6 +427,36 @@ void main() {
     worldPos = uThymusCenter + dt * 1.48;
   }
 
+  // === FEMALE NATURAL ANATOMICAL THORACIC CONTOUR (CONTINUOUS SKIN SCULPT) ===
+  if (uBodyProfile == 1 && animGroup == 24) {
+    float frontMask = smoothstep(0.060, 0.130, worldPos.z);
+    if (frontMask > 0.001 && worldPos.y > 1.17 && worldPos.y < 1.45) {
+      float ax = abs(worldPos.x);
+      // Slight lateral divergence toward inferior pole (anatomical teardrop)
+      float xCenter = 0.074 + 0.015 * smoothstep(1.37, 1.23, worldPos.y);
+      float dx = (ax - xCenter) / 0.064;
+      float dy = (worldPos.y - 1.284) / 0.076;
+      // Asymmetric vertical profile: gentle tapered upper slope, fuller rounded inferior pole
+      float yDecay = dy > 0.0 ? 1.32 : 2.38;
+      float xBell = exp(-dx * dx * 1.65);
+      float yBell = exp(-dy * dy * yDecay);
+      // Clean sternal midline recess + smooth lateral taper before axilla
+      float sternumMask = smoothstep(0.005, 0.028, ax);
+      float lateralTaper = smoothstep(0.178, 0.125, ax);
+      float prof = xBell * yBell * sternumMask * lateralTaper * frontMask;
+
+      float sgnX = worldPos.x >= 0.0 ? 1.0 : -1.0;
+      worldPos.z += 0.058 * prof;
+      worldPos.x += sgnX * 0.010 * prof;
+      worldPos.y -= 0.014 * prof;
+
+      // Analytical normal tilt for organic, continuous shading
+      float dProfDx = prof * (-2.0 * 1.65 * dx / 0.064) * sgnX;
+      float dProfDy = prof * (-2.0 * yDecay * dy / 0.076);
+      worldNormal = normalize(worldNormal + vec3(-0.048 * dProfDx, -0.048 * dProfDy, 0.0));
+    }
+  }
+
   // Keep canonical adult worldPos for fragment shader region masks, then morph to active body profile!
   vWorldPos = worldPos;
   vec3 morphedPos = applyBodyProfile(worldPos, uBodyProfile);

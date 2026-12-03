@@ -45,6 +45,7 @@ export class PhysiologyController {
   private bladderPhase = 0.22;
   private lastTelemetryAt = 0;
   private telemetryListener: ((t: PhysiologyTelemetry) => void) | null = null;
+  private unsubVisibility: (() => void) | null = null;
   private disposed = false;
 
   constructor(viewer: AtlasViewer) {
@@ -70,6 +71,11 @@ export class PhysiologyController {
     }
 
     viewer.setAnimationHook(this.onFrame);
+    this.unsubVisibility = viewer.on('visibility', () => {
+      if (!this.disposed && !this.config.playing) {
+        this.syncStaticFrame(0);
+      }
+    });
     this.syncStaticFrame(0);
   }
 
@@ -86,6 +92,11 @@ export class PhysiologyController {
     this.config = { ...this.config, ...partial };
     this.syncStaticFrame(0);
     this.viewer.requestRender();
+  }
+
+  private isVisibleOnScene(id: string): boolean {
+    const mode = this.viewer.displayOf(id);
+    return mode === 'opaque' || mode === 'ghost' || mode === 'mixed';
   }
 
   private hasActiveSystems(): boolean {
@@ -217,7 +228,11 @@ export class PhysiologyController {
       ...commonOpts,
       visible: this.config.locomotor,
     });
-    this.bodyOrgans.update(effDt, bodyProfile, patho, this.config.endocrine);
+    const hasThoraxContext =
+      this.isVisibleOnScene('skeletal.thoracic_skeleton') ||
+      this.isVisibleOnScene('muscular') ||
+      this.isVisibleOnScene('regions');
+    this.bodyOrgans.update(effDt, bodyProfile, patho, this.config.endocrine, hasThoraxContext);
 
     // 3. Emit throttled telemetry (~20 Hz)
     if (this.telemetryListener && nowMs - this.lastTelemetryAt >= 48) {
@@ -274,6 +289,8 @@ export class PhysiologyController {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.unsubVisibility?.();
+    this.unsubVisibility = null;
     this.viewer.setAnimationHook(null);
     const fx = this.viewer.effectsGroup;
     if (fx) {

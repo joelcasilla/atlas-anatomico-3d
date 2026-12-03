@@ -24,6 +24,9 @@ export const BODY_PROFILE_DEFAULTS: Record<BodyProfile, BodyProfileDefaults> = {
 /** Male-only structure IDs automatically hidden in Female & Child profiles. */
 export const MALE_ONLY_STRUCTURE_IDS = [
   'visceral.male_genital_system',
+  'regions.urogenital_region_l',
+  'regions.urogenital_region_r',
+  'regions.pubic_hairs',
   'cardiovascular.deep_artery_of_penis_l',
   'cardiovascular.dorsal_artery_of_penis_l',
   'cardiovascular.deep_artery_of_penis_r',
