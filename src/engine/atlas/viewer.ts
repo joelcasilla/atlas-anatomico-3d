@@ -59,6 +59,11 @@ import type {
 } from './render/materials.js';
 import { meshBounds, pickChunks, rayCrossings } from './render/picking.js';
 import { AtlasRenderer, isWebGL2Available, type RenderStats } from './render/renderer.js';
+import {
+  BODY_PROFILE_INDEX,
+  morphBodyBox3,
+  type BodyProfile,
+} from '../physiology/bodyMorph.js';
 
 import type { AtlasErrorCode } from '@authorod/svitylo-3d-anatomy-atlas/core';
 
@@ -137,8 +142,11 @@ export class AtlasViewer {
   private meshModes: Uint8Array;
   private meshFlags: Uint8Array;
   private meshAnimGroups: Uint8Array;
+  private meshOpacities: Uint8Array;
+  private meshBuckets: Uint8Array;
   private physiologyAnchors: PhysiologyAnchorsUniforms | null = null;
   private animationHook: ((dtSec: number, nowMs: number) => boolean) | null = null;
+  private currentBodyProfile: BodyProfile = 'male';
   private hoverUnit = -1;
   private opSeq = 0;
   private waiters: { seq: number; resolve: (r: OperationResult) => void }[] = [];
@@ -197,6 +205,21 @@ export class AtlasViewer {
     this.meshModes = new Uint8Array(meshCount);
     this.meshFlags = new Uint8Array(meshCount);
     this.meshAnimGroups = new Uint8Array(meshCount);
+    this.meshOpacities = new Uint8Array(meshCount);
+    this.meshBuckets = new Uint8Array(meshCount);
+    for (const s of options.catalog.index.structures) {
+      const bucket =
+        s.system === 'skeletal' || s.system === 'joints'
+          ? 0
+          : s.system === 'muscular' || s.system === 'insertions'
+            ? 2
+            : s.system === 'regions'
+              ? 3
+              : 1;
+      for (const m of s.meshes) {
+        this.meshBuckets[m] = bucket;
+      }
+    }
     this.display = this.model.display();
 
     this.resources = new ResourceManager<ChunkGeometry>({
@@ -259,6 +282,7 @@ export class AtlasViewer {
     canvas.addEventListener('pointerleave', this.onPointerLeave);
     if (this.options.keyboard !== false) this.container.addEventListener('keydown', this.onKeyDown);
     if (this.physiologyAnchors) this.renderer.materials.setPhysiologyAnchors(this.physiologyAnchors);
+    this.renderer.materials.setBodyProfile(BODY_PROFILE_INDEX[this.currentBodyProfile]);
     for (let i = 0; i < this.meshAnimGroups.length; i++) {
       if (this.meshAnimGroups[i]) this.renderer.materials.setMeshAnimGroup(i, this.meshAnimGroups[i] as AnimGroupId);
     }
@@ -298,6 +322,52 @@ export class AtlasViewer {
 
   setPhysiologyState(state: PhysiologyShaderState): void {
     this.renderer?.materials.setPhysiologyState(state);
+  }
+
+  /** Switches active anatomical body profile ('male' | 'female' | 'child') in GPU shaders and camera bounds. */
+  setBodyProfile(profile: BodyProfile): void {
+    this.currentBodyProfile = profile;
+    this.renderer?.materials.setBodyProfile(BODY_PROFILE_INDEX[profile]);
+    this.renderer?.setModelBounds(this.modelBox());
+    this.renderer?.requestRender();
+  }
+
+  getBodyProfile(): BodyProfile {
+    return this.currentBodyProfile;
+  }
+
+  /**
+   * Sets independent per-structure opacity (0..1) directly in GPU stateTex (channel A).
+   * Values >= 0.995 restore crisp opaque rendering; values in (0, 0.995) render in the
+   * depth-ordered translucent pass without affecting other anatomical layers.
+   */
+  setStructureOpacities(ids: string[], opacity: number): void {
+    const clamped = Math.max(0, Math.min(1, opacity));
+    const byte = clamped >= 0.995 ? 0 : Math.max(1, Math.min(254, Math.round(clamped * 255)));
+    const { units } = this.catalog.index.expand(ids, 'all');
+    const structures = this.catalog.index.structures;
+    for (const u of units) {
+      for (const m of structures[u]!.meshes) {
+        this.meshOpacities[m] = byte;
+      }
+    }
+    this.applyDisplay();
+  }
+
+  /** Resets custom per-structure opacities back to default (100% opaque). */
+  clearStructureOpacities(ids?: string[]): void {
+    if (!ids) {
+      this.meshOpacities.fill(0);
+    } else {
+      const { units } = this.catalog.index.expand(ids, 'all');
+      const structures = this.catalog.index.structures;
+      for (const u of units) {
+        for (const m of structures[u]!.meshes) {
+          this.meshOpacities[m] = 0;
+        }
+      }
+    }
+    this.applyDisplay();
   }
 
   requestRender(): void {
@@ -1210,14 +1280,16 @@ export class AtlasViewer {
     this.meshFlags.fill(0);
     const structures = this.catalog.index.structures;
     for (const u of this.display.visibleUnits) {
-      const mode = this.display.modes[u]!;
-      const flags = (this.display.selectedUnits.has(u) ? 1 : 0) | (u === this.hoverUnit ? 2 : 0);
+      const baseMode = this.display.modes[u]!;
+      const baseFlags = (this.display.selectedUnits.has(u) ? 1 : 0) | (u === this.hoverUnit ? 2 : 0);
       for (const mesh of structures[u]!.meshes) {
-        this.meshModes[mesh] = mode;
-        this.meshFlags[mesh] = flags;
+        const customOp = this.meshOpacities[mesh]!;
+        const effMode = baseMode === MODE_OPAQUE && customOp > 0 ? MODE_GHOST : baseMode;
+        this.meshModes[mesh] = effMode;
+        this.meshFlags[mesh] = baseFlags | (this.meshBuckets[mesh]! << 2);
       }
     }
-    this.renderer?.applyStates(this.meshModes, this.meshFlags);
+    this.renderer?.applyStates(this.meshModes, this.meshFlags, this.meshOpacities);
   }
 
   private emitChanges(source: ChangeSource) {
@@ -1286,7 +1358,7 @@ export class AtlasViewer {
       if (!this.display.visibleUnits.has(u)) continue;
       meshes.push(...this.catalog.index.structures[u]!.meshes);
     }
-    return meshBounds(meshes, this.chunkOfMesh);
+    return morphBodyBox3(meshBounds(meshes, this.chunkOfMesh), this.currentBodyProfile);
   }
 
   /** The selection when it has visible geometry, else null (everything visible). */
@@ -1298,7 +1370,7 @@ export class AtlasViewer {
   private visibleBox(): Box3 {
     const meshes: number[] = [];
     for (const u of this.display.visibleUnits) meshes.push(...this.catalog.index.structures[u]!.meshes);
-    return meshBounds(meshes, this.chunkOfMesh);
+    return morphBodyBox3(meshBounds(meshes, this.chunkOfMesh), this.currentBodyProfile);
   }
 
   /**
@@ -1343,7 +1415,7 @@ export class AtlasViewer {
 
   private modelBox(): Box3 {
     const b = this.catalog.manifest.bounds;
-    return new Box3(new Vector3(...b.min), new Vector3(...b.max));
+    return morphBodyBox3(new Box3(new Vector3(...b.min), new Vector3(...b.max)), this.currentBodyProfile);
   }
 
   private readonly pickOpaque = (mesh: number): boolean => this.meshModes[mesh] === MODE_OPAQUE;

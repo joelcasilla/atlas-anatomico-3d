@@ -18,6 +18,13 @@ import {
 } from 'three';
 import { LAYER_EFFECTS } from '../atlas/index.js';
 import { ANCHORS_DATA } from './assignAnimGroups.js';
+import {
+  BODY_MORPH_GLSL,
+  BODY_PROFILE_DEFAULTS,
+  BODY_PROFILE_INDEX,
+  morphBodyVec3,
+  type BodyProfile,
+} from './bodyMorph.js';
 import { NORMAL_PATHOLOGY_MODIFIERS, type PathologySimModifiers } from './types.js';
 
 interface GiPath {
@@ -38,10 +45,13 @@ interface GiParticle {
 
 const giGuideVert = /* glsl */ `
 precision highp float;
+uniform int uBodyProfile;
 out vec2 vUv;
+${BODY_MORPH_GLSL}
 void main() {
   vUv = uv;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vec3 mp = applyBodyProfile(position, uBodyProfile);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(mp, 1.0);
 }
 `;
 
@@ -119,6 +129,7 @@ export class DigestiveEffect {
         blending: AdditiveBlending,
         side: DoubleSide,
         uniforms: {
+          uBodyProfile: { value: 0 },
           uOffset: { value: 0 },
           uColor: { value: p.color.clone() },
           uOpacity: { value: baseOpacity },
@@ -202,11 +213,14 @@ export class DigestiveEffect {
 
   update(
     dt: number,
-    options: { visible: boolean; showParticles: boolean; showGuides: boolean; pathology?: PathologySimModifiers },
+    options: { visible: boolean; showParticles: boolean; showGuides: boolean; pathology?: PathologySimModifiers; bodyProfile?: BodyProfile },
   ): void {
     this.group.visible = options.visible;
     if (!options.visible) return;
 
+    const bp = options.bodyProfile ?? 'male';
+    const bpIdx = BODY_PROFILE_INDEX[bp];
+    const pScale = BODY_PROFILE_DEFAULTS[bp].particleScale;
     const patho = options.pathology ?? NORMAL_PATHOLOGY_MODIFIERS;
     const mode = patho.digestiveMode;
     const sev = patho.digestiveSeverity;
@@ -215,15 +229,21 @@ export class DigestiveEffect {
     this.particleMesh.visible = options.showParticles;
     this.clock += dt * 0.35;
 
-    // Show & scale gallstone obstruction marker in gallstones pathology
     this.stoneMesh.visible = mode === 'gallstones' && sev > 0.05;
     if (this.stoneMesh.visible) {
-      const s = 0.5 + sev * 0.95 + 0.1 * Math.sin(this.clock * 14);
+      const bilePath = this.paths.find((p) => p.kind === 'bile');
+      if (bilePath) {
+        bilePath.curve.getPointAt(0.45, _pos);
+        morphBodyVec3(_pos, bp);
+        this.stoneMesh.position.copy(_pos);
+      }
+      const s = (0.5 + sev * 0.95 + 0.1 * Math.sin(this.clock * 14)) * pScale;
       this.stoneMesh.scale.setScalar(s);
     }
 
     if (options.showGuides) {
       for (const g of this.guides) {
+        g.mat.uniforms.uBodyProfile!.value = bpIdx;
         let speedScale = 1.0;
         let op = g.baseOpacity;
         const c = g.mat.uniforms.uColor!.value as Color;
@@ -266,10 +286,11 @@ export class DigestiveEffect {
         pt.t = (pt.t + dt * path.baseSpeed * pt.jitter * speedScale) % 1;
         path.curve.getPointAt(pt.t, _pos);
         path.curve.getTangentAt(pt.t, _tan).normalize();
+        morphBodyVec3(_pos, bp);
         _quat.setFromUnitVectors(_up, _tan);
 
         const edge = Math.min(pt.t * 10, (1 - pt.t) * 10, 1);
-        const s = pt.scale * edge * visScale;
+        const s = pt.scale * edge * visScale * pScale;
         _scale.setScalar(s);
         _mat.compose(_pos, _quat, _scale);
         this.particleMesh.setMatrixAt(i, _mat);

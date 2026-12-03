@@ -1,5 +1,13 @@
 export { PhysiologyController } from './PhysiologyController.js';
 export {
+  BODY_PROFILE_DEFAULTS,
+  BODY_PROFILE_INDEX,
+  MALE_ONLY_STRUCTURE_IDS,
+  morphBodyBox3,
+  morphBodyVec3,
+  type BodyProfile,
+} from './bodyMorph.js';
+export {
   getPathologySimSummary,
   hasPathologySimulation,
   resolvePathologySimulation,

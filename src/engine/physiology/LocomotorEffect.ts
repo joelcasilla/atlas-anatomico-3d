@@ -19,6 +19,13 @@ import {
 import { LAYER_EFFECTS } from '../atlas/index.js';
 import { ANCHORS_DATA } from './assignAnimGroups.js';
 import {
+  BODY_MORPH_GLSL,
+  BODY_PROFILE_DEFAULTS,
+  BODY_PROFILE_INDEX,
+  morphBodyVec3,
+  type BodyProfile,
+} from './bodyMorph.js';
+import {
   NORMAL_PATHOLOGY_MODIFIERS,
   type LocomotorMode,
   type PathologySimModifiers,
@@ -39,10 +46,13 @@ interface MarrowParticle {
 
 const loadVert = /* glsl */ `
 precision highp float;
+uniform int uBodyProfile;
 out vec2 vUv;
+${BODY_MORPH_GLSL}
 void main() {
   vUv = uv;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vec3 mp = applyBodyProfile(position, uBodyProfile);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(mp, 1.0);
 }
 `;
 
@@ -103,6 +113,7 @@ export class LocomotorEffect {
         blending: AdditiveBlending,
         side: DoubleSide,
         uniforms: {
+          uBodyProfile: { value: 0 },
           uOffset: { value: 0 },
           uColor: { value: new Color('#38bdf8') },
           uOpacity: { value: 0.45 },
@@ -195,11 +206,14 @@ export class LocomotorEffect {
   update(
     dt: number,
     mode: LocomotorMode,
-    options: { visible: boolean; showParticles: boolean; showGuides: boolean; pathology?: PathologySimModifiers },
+    options: { visible: boolean; showParticles: boolean; showGuides: boolean; pathology?: PathologySimModifiers; bodyProfile?: BodyProfile },
   ): void {
     this.group.visible = options.visible;
     if (!options.visible) return;
 
+    const bp = options.bodyProfile ?? 'male';
+    const bpIdx = BODY_PROFILE_INDEX[bp];
+    const pScale = BODY_PROFILE_DEFAULTS[bp].particleScale;
     const patho = options.pathology ?? NORMAL_PATHOLOGY_MODIFIERS;
     const pMode = patho.locomotorModePatho;
     const sev = patho.locomotorSeverity;
@@ -208,9 +222,9 @@ export class LocomotorEffect {
     this.guidesGroup.visible = options.showGuides && (mode === 'gait' || mode === 'core' || pMode === 'osteoarthritis' || pMode === 'osteoporosis');
     this.marrowMesh.visible = options.showParticles && (mode === 'marrow' || mode === 'thermal' || pMode === 'osteoporosis');
 
-    // Update mechanical load vectors
     if (this.guidesGroup.visible) {
       for (const mat of this.loadMats) {
+        mat.uniforms.uBodyProfile!.value = bpIdx;
         mat.uniforms.uOffset!.value = this.clock * 0.55;
         const c = mat.uniforms.uColor!.value as Color;
         if (pMode === 'osteoarthritis' && sev > 0.1) c.set('#f43f5e');
@@ -219,7 +233,6 @@ export class LocomotorEffect {
       }
     }
 
-    // Update hematopoiesis / thermal shimmer particles
     if (this.marrowMesh.visible) {
       const densityScale = pMode === 'osteoporosis' ? Math.max(0.25, 1 - sev * 0.72) : 1.0;
       for (let i = 0; i < this.marrowParticles.length; i++) {
@@ -228,10 +241,11 @@ export class LocomotorEffect {
         const dist = mp.t * (mode === 'thermal' ? 0.14 : 0.085);
         _pos.copy(mp.origin).addScaledVector(mp.dir, dist);
         if (mode === 'thermal') _pos.y += mp.t * 0.12;
+        morphBodyVec3(_pos, bp);
 
         const fade = Math.sin(mp.t * Math.PI);
         _quat.identity();
-        _scale.setScalar(mp.scale * fade * densityScale);
+        _scale.setScalar(mp.scale * fade * densityScale * pScale);
         _mat.compose(_pos, _quat, _scale);
         this.marrowMesh.setMatrixAt(i, _mat);
 
@@ -246,26 +260,28 @@ export class LocomotorEffect {
       if (this.marrowMesh.instanceColor) this.marrowMesh.instanceColor.needsUpdate = true;
     }
 
-    // Focal pathology halo placement
     this.hotspotMesh.visible = false;
     if (sev > 0.05) {
       const pulse = 0.82 + 0.32 * Math.sin(this.clock * 7.5);
       if (pMode === 'rotator-cuff' && ANCHORS_DATA.organs.supraspinatusRight) {
         this.hotspotMesh.visible = true;
-        this.hotspotMesh.position.set(...ANCHORS_DATA.organs.supraspinatusRight.center);
-        this.hotspotMesh.scale.setScalar(pulse * (0.65 + 0.6 * sev));
+        _pos.set(...ANCHORS_DATA.organs.supraspinatusRight.center); morphBodyVec3(_pos, bp);
+        this.hotspotMesh.position.copy(_pos);
+        this.hotspotMesh.scale.setScalar(pulse * (0.65 + 0.6 * sev) * pScale);
         this.hotspotMat.color.set('#f43f5e');
         this.hotspotMat.opacity = 0.18 + 0.28 * sev;
       } else if (pMode === 'osteoarthritis' && ANCHORS_DATA.organs.kneeLeft) {
         this.hotspotMesh.visible = true;
-        this.hotspotMesh.position.set(...ANCHORS_DATA.organs.kneeLeft.center);
-        this.hotspotMesh.scale.setScalar(pulse * (0.7 + 0.65 * sev));
+        _pos.set(...ANCHORS_DATA.organs.kneeLeft.center); morphBodyVec3(_pos, bp);
+        this.hotspotMesh.position.copy(_pos);
+        this.hotspotMesh.scale.setScalar(pulse * (0.7 + 0.65 * sev) * pScale);
         this.hotspotMat.color.set('#fb7185');
         this.hotspotMat.opacity = 0.18 + 0.30 * sev;
       } else if (pMode === 'melanoma') {
         this.hotspotMesh.visible = true;
-        this.hotspotMesh.position.set(-0.08, 1.38, -0.04);
-        this.hotspotMesh.scale.setScalar(0.55 * pulse * (0.6 + 0.5 * sev));
+        _pos.set(-0.08, 1.38, -0.04); morphBodyVec3(_pos, bp);
+        this.hotspotMesh.position.copy(_pos);
+        this.hotspotMesh.scale.setScalar(0.55 * pulse * (0.6 + 0.5 * sev) * pScale);
         this.hotspotMat.color.set('#fb7185');
         this.hotspotMat.opacity = 0.25 + 0.30 * sev;
       }

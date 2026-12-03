@@ -18,6 +18,13 @@ import {
 } from 'three';
 import { LAYER_EFFECTS } from '../atlas/index.js';
 import { ANCHORS_DATA } from './assignAnimGroups.js';
+import {
+  BODY_MORPH_GLSL,
+  BODY_PROFILE_DEFAULTS,
+  BODY_PROFILE_INDEX,
+  morphBodyVec3,
+  type BodyProfile,
+} from './bodyMorph.js';
 import { NORMAL_PATHOLOGY_MODIFIERS, type PathologySimModifiers } from './types.js';
 
 export interface CardiacSample {
@@ -126,12 +133,15 @@ interface BloodParticle {
 
 const tubeVertexShader = /* glsl */ `
 precision highp float;
+uniform int uBodyProfile;
 out vec2 vUv;
 out vec3 vNormal;
 out vec3 vViewPos;
+${BODY_MORPH_GLSL}
 void main() {
   vUv = uv;
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vec3 mp = applyBodyProfile(position, uBodyProfile);
+  vec4 mv = modelViewMatrix * vec4(mp, 1.0);
   vViewPos = -mv.xyz;
   vNormal = normalize(normalMatrix * normal);
   gl_Position = projectionMatrix * mv;
@@ -230,6 +240,7 @@ export class CirculatoryEffect {
         blending: AdditiveBlending,
         side: DoubleSide,
         uniforms: {
+          uBodyProfile: { value: 0 },
           uFlowOffset: { value: 0 },
           uColor: { value: new Color(p.oxygenated ? '#ef233c' : '#2563eb') },
           uHighlight: { value: new Color(p.oxygenated ? '#ff99a8' : '#7dd3fc') },
@@ -319,11 +330,14 @@ export class CirculatoryEffect {
     dt: number,
     cardiac: CardiacSample,
     bpm: number,
-    options: { visible: boolean; showParticles: boolean; showGuides: boolean; pathology?: PathologySimModifiers },
+    options: { visible: boolean; showParticles: boolean; showGuides: boolean; pathology?: PathologySimModifiers; bodyProfile?: BodyProfile },
   ): void {
     this.group.visible = options.visible;
     if (!options.visible) return;
 
+    const bp = options.bodyProfile ?? 'male';
+    const bpIdx = BODY_PROFILE_INDEX[bp];
+    const pScale = BODY_PROFILE_DEFAULTS[bp].particleScale;
     const patho = options.pathology ?? NORMAL_PATHOLOGY_MODIFIERS;
     const occludedSet = patho.occludedPathIds.length > 0 ? new Set(patho.occludedPathIds) : null;
 
@@ -339,9 +353,9 @@ export class CirculatoryEffect {
     this.flowClockArterial += dt * 0.42 * arterialVelMult;
     this.flowClockVenous += dt * 0.26 * venousVelMult;
 
-    // Update animated vessel guide shaders (occlusion dimming & aortic aneurysm stress pulse)
     if (options.showGuides) {
       for (const item of this.tubeMaterials) {
+        item.mat.uniforms.uBodyProfile!.value = bpIdx;
         const isOccluded = occludedSet?.has(item.id) ?? false;
         const isAortaStress = item.id === 'aortaDescending' && patho.aorticStress > 0.05;
         const baseClock = item.arterial ? this.flowClockArterial : this.flowClockVenous;
@@ -369,12 +383,15 @@ export class CirculatoryEffect {
       }
     }
 
-    // Update heart systolic core pulse
-    const glowScale = 0.85 + 0.35 * cardiac.ventricle;
+    // Update heart systolic core pulse (morphed to active body profile)
+    const heartCenter = ANCHORS_DATA.organs.heart?.center ?? [0.02, 1.29, 0.08];
+    _pos.set(...heartCenter);
+    morphBodyVec3(_pos, bp);
+    this.heartGlowMesh.position.copy(_pos);
+    const glowScale = (0.85 + 0.35 * cardiac.ventricle) * pScale;
     this.heartGlowMesh.scale.setScalar(glowScale);
     this.heartGlowMat.opacity = 0.12 + 0.24 * cardiac.ventricle;
 
-    // Advance and orient instanced blood cells along splines
     if (options.showParticles) {
       for (let i = 0; i < this.particles.length; i++) {
         const pt = this.particles[i]!;
@@ -394,12 +411,13 @@ export class CirculatoryEffect {
           path.curve.getPointAt(t, _pos);
           path.curve.getTangentAt(t, _tan).normalize();
           _pos.add(pt.radialOffset);
+          morphBodyVec3(_pos, bp);
           _quat.setFromUnitVectors(_up, _tan);
 
           const edge = Math.min(t * 14, (1 - t) * 14, 1);
           const pulseStretch = path.arterial ? 1 + 0.35 * cardiac.pulseBoost : 1;
           const occScale = isOccluded && t > 0.38 ? Math.max(0.12, 1 - patho.occlusionFactor * 0.9) : 1;
-          const s = pt.scale * edge * occScale;
+          const s = pt.scale * edge * occScale * pScale;
           _scale.set(s, s * pulseStretch, s);
           _mat.compose(_pos, _quat, _scale);
           mesh.setMatrixAt(slot, _mat);

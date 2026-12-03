@@ -1,5 +1,6 @@
 import type { AppLang } from '../i18n/translations';
 import { EXTRA_PROGRESSION_EN, EXTRA_PROGRESSION_ES } from './extraProgression';
+import { BODY_PROFILE_PROGRESSION_EN, BODY_PROFILE_PROGRESSION_ES } from './bodyProfilePathologies';
 
 export type DiseaseStageIndex = 0 | 1 | 2 | 3;
 
@@ -892,7 +893,17 @@ const PROGRESSION_EN: Record<string, PathologyProgression> = {
 
 export function getPathologyProgression(id: string, lang: AppLang): PathologyProgression {
   if (lang === 'es' || lang === 'pt') {
-    return PROGRESSION_ES[id] ?? EXTRA_PROGRESSION_ES[id] ?? PROGRESSION_ES['coronary-infarct'];
+    return (
+      PROGRESSION_ES[id] ??
+      EXTRA_PROGRESSION_ES[id] ??
+      BODY_PROFILE_PROGRESSION_ES[id] ??
+      PROGRESSION_ES['coronary-infarct']
+    );
   }
-  return PROGRESSION_EN[id] ?? EXTRA_PROGRESSION_EN[id] ?? PROGRESSION_EN['coronary-infarct'];
+  return (
+    PROGRESSION_EN[id] ??
+    EXTRA_PROGRESSION_EN[id] ??
+    BODY_PROFILE_PROGRESSION_EN[id] ??
+    PROGRESSION_EN['coronary-infarct']
+  );
 }

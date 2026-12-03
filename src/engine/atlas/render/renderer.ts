@@ -26,9 +26,7 @@ import {
   BufferGeometry,
   Color,
   Float32BufferAttribute,
-  Frustum,
   Group,
-  Matrix4,
   Mesh,
   MeshBasicMaterial,
   Raycaster,
@@ -69,9 +67,6 @@ interface GhostItem {
 
 const _v = new Vector3();
 const _forward = new Vector3();
-const _frustum = new Frustum();
-const _projScreen = new Matrix4();
-const _sphere = new Sphere();
 
 export function isWebGL2Available(): boolean {
   try {
@@ -132,6 +127,7 @@ export class AtlasRenderer {
   private readonly raycaster = new Raycaster();
   private hasGhost = false;
   private ghostLayered = false;
+  private activeGhostBuckets: number[] = [];
   private ghostItems: GhostItem[] = [];
   private readonly sentinel: Mesh;
   private needsRender = true;
@@ -250,6 +246,7 @@ export class AtlasRenderer {
     mesh.matrixAutoUpdate = false;
     mesh.matrix.copy(data.matrix);
     mesh.matrixWorldNeedsUpdate = true;
+    mesh.frustumCulled = false; // GPU vertex morphing (Female/Child) shifts vertices outside static rest bounds
     mesh.name = `chunk-${chunk}`;
     mesh.visible = false;
     this.scene.add(mesh);
@@ -276,11 +273,22 @@ export class AtlasRenderer {
    * Writes per-mesh display modes (0 hidden, 1 opaque, 2 ghost) and flags into the state
    * texture and updates which chunks take part in which pass.
    */
-  applyStates(modes: Uint8Array, flags: Uint8Array): void {
+  applyStates(modes: Uint8Array, flags: Uint8Array, opacities?: Uint8Array): void {
     let ghostCount = 0;
+    const bucketMask = [false, false, false, false];
     for (let i = 0; i < modes.length; i++) {
-      this.materials.setMeshState(i, modes[i]!, flags[i]!);
-      if (modes[i] === 2) ghostCount++;
+      const m = modes[i]!;
+      const f = flags[i]!;
+      const op = opacities ? opacities[i]! : 0;
+      this.materials.setMeshState(i, m, f, op);
+      if (m === 2) {
+        ghostCount++;
+        bucketMask[(f >> 2) & 3] = true;
+      }
+    }
+    this.activeGhostBuckets = [];
+    for (let b = 0; b < 4; b++) {
+      if (bucketMask[b]) this.activeGhostBuckets.push(b);
     }
     this.materials.commit();
     this.ghostLayered = ghostCount > 0 && ghostCount <= MAX_LAYERED_GHOSTS;
@@ -336,12 +344,8 @@ export class AtlasRenderer {
   private drawLayeredGhosts(renderer: WebGLRenderer, scene: Scene, camera: Camera) {
     if (!this.ghostLayered || this.ghostItems.length === 0) return;
     camera.getWorldDirection(_forward);
-    _projScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    _frustum.setFromProjectionMatrix(_projScreen);
     const items: GhostItem[] = [];
     for (const item of this.ghostItems) {
-      _sphere.set(item.center, item.radius);
-      if (!_frustum.intersectsSphere(_sphere)) continue;
       item.depth = _v.copy(item.center).sub(camera.position).dot(_forward);
       items.push(item);
     }
@@ -424,17 +428,30 @@ export class AtlasRenderer {
       this.renderer.render(this.scene, camera);
     }
 
-    // Pass 3: Translucent / X-Ray ghost anatomy
+    // Pass 3: Translucent / X-Ray ghost anatomy (bucket-ordered inner -> outer when multiple layers fade)
     if (this.hasGhost) {
       if (this.ghostLayered) {
+        this.materials.setGhostBucket(-1);
         camera.layers.set(LAYER_GHOST_SENTINEL);
         this.renderer.render(this.scene, camera);
       } else {
         camera.layers.set(LAYER_GHOST);
-        this.scene.overrideMaterial = this.materials.ghostDepth;
-        this.renderer.render(this.scene, camera);
-        this.scene.overrideMaterial = this.materials.ghostColor;
-        this.renderer.render(this.scene, camera);
+        if (this.activeGhostBuckets.length > 1) {
+          for (const bucket of this.activeGhostBuckets) {
+            this.materials.setGhostBucket(bucket);
+            this.scene.overrideMaterial = this.materials.ghostDepth;
+            this.renderer.render(this.scene, camera);
+            this.scene.overrideMaterial = this.materials.ghostColor;
+            this.renderer.render(this.scene, camera);
+          }
+          this.materials.setGhostBucket(-1);
+        } else {
+          this.materials.setGhostBucket(-1);
+          this.scene.overrideMaterial = this.materials.ghostDepth;
+          this.renderer.render(this.scene, camera);
+          this.scene.overrideMaterial = this.materials.ghostColor;
+          this.renderer.render(this.scene, camera);
+        }
         this.scene.overrideMaterial = null;
       }
     }

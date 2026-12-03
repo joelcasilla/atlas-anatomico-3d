@@ -526,12 +526,25 @@ export const PathologyPanel: React.FC<PathologyPanelProps> = ({
           </div>
         )}
 
-        {/* Irreversible Point & Possible Final Outcome Card */}
-        <div className={`terminal-outcome-card ${stage === 3 ? 'highlighted' : ''}`}>
+        {/* Irreversible Point & Possible Final Outcome Card (or Physiological Note for Pregnancy) */}
+        <div
+          className={`terminal-outcome-card ${
+            pathology.id === 'pregnancy-physiology' ? 'physiological' : stage === 3 ? 'highlighted' : ''
+          }`}
+        >
           <div className="terminal-block">
             <div className="terminal-title">
-              <AlertTriangle size={13} />
-              {ui.pointOfNoReturn}
+              {pathology.id === 'pregnancy-physiology' ? (
+                <>
+                  <Heart size={13} />
+                  {lang === 'en' ? 'PHYSIOLOGICAL ADAPTATION' : 'ADAPTACIÓN FISIOLÓGICA'}
+                </>
+              ) : (
+                <>
+                  <AlertTriangle size={13} />
+                  {ui.pointOfNoReturn}
+                </>
+              )}
             </div>
             <p className="terminal-text">{progression.irreversiblePoint}</p>
           </div>
@@ -539,9 +552,22 @@ export const PathologyPanel: React.FC<PathologyPanelProps> = ({
           <div className="terminal-divider" />
 
           <div className="terminal-block">
-            <div className="terminal-title terminal-title-critical">
-              <Skull size={13} />
-              {ui.possibleFinalOutcome}
+            <div
+              className={`terminal-title ${
+                pathology.id === 'pregnancy-physiology' ? '' : 'terminal-title-critical'
+              }`}
+            >
+              {pathology.id === 'pregnancy-physiology' ? (
+                <>
+                  <Activity size={13} />
+                  {lang === 'en' ? 'PHYSIOLOGICAL RESOLUTION' : 'RESOLUCIÓN POSPARTO'}
+                </>
+              ) : (
+                <>
+                  <Skull size={13} />
+                  {ui.possibleFinalOutcome}
+                </>
+              )}
             </div>
             <p className="terminal-text">{progression.possibleFinalOutcome}</p>
           </div>

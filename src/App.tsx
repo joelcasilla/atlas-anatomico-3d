@@ -8,10 +8,13 @@ import {
   type StandardView,
 } from './engine/atlas';
 import {
+  BODY_PROFILE_DEFAULTS,
   DEFAULT_PHYSIOLOGY_CONFIG,
+  MALE_ONLY_STRUCTURE_IDS,
   NORMAL_PATHOLOGY_MODIFIERS,
   PhysiologyController,
   resolvePathologySimulation,
+  type BodyProfile,
   type PhysiologyConfig,
   type PhysiologySystemKey,
   type PhysiologyTelemetry,
@@ -19,6 +22,7 @@ import {
 import type { DiseaseStageIndex } from './data/pathologyProgression';
 import { PHYSIOLOGY_STRINGS } from './i18n/physiologyTranslations';
 import { PhysiologyPanel } from './components/PhysiologyPanel';
+import { BodyProfileSelector } from './components/BodyProfileSelector';
 import {
   BODY_COVERAGE_LAYERS,
   BodyCoverageControl,
@@ -98,6 +102,7 @@ export const App: React.FC = () => {
   const stageRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<AtlasViewer | null>(null);
   const physiologyRef = useRef<PhysiologyController | null>(null);
+  const bodyProfileRef = useRef<BodyProfile>('male');
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const [lang, setLang] = useState<AppLang>(getInitialLang);
@@ -147,6 +152,7 @@ export const App: React.FC = () => {
   const [quality, setQuality] = useState<'standard' | 'economy'>('standard');
   const [currentView, setCurrentView] = useState<StandardView | null>('anterior');
   const [visibilityTick, setVisibilityTick] = useState<number>(0);
+  const [layerOpacities, setLayerOpacities] = useState<Record<string, number>>({});
   const [progress, setProgress] = useState<ProgressEvent | null>(null);
 
   // Search state
@@ -164,97 +170,159 @@ export const App: React.FC = () => {
     }
   }, [lang]);
 
-  // Apply a curated plate cleanly
-  const applyPlate = useCallback(async (viewer: AtlasViewer, plate: CuratedPlate) => {
-    setActivePlate(plate.id);
-    setActivePathology(null);
-    setPhysConfig((prev) => {
-      if (!prev.pathology.pathologyId) return prev;
-      const next = {
-        ...prev,
-        circulatory: false,
-        respiratory: false,
-        nervous: false,
-        digestive: false,
-        urinary: false,
-        endocrine: false,
-        lymphatic: false,
-        locomotor: false,
-        playing: false,
-        bpm: 72,
-        rpm: 14,
-        pathology: { ...NORMAL_PATHOLOGY_MODIFIERS },
-      };
-      physiologyRef.current?.setConfig(next);
-      return next;
-    });
-    if (plate.mode === 'all') {
-      viewer.clearIsolation({ source: 'ui' });
-      viewer.exitSurroundings({ source: 'ui' });
-      await viewer.loadAll();
-      viewer.showHidden({ source: 'ui' });
-      viewer.setView(plate.view ?? 'anterior', { animate: true });
-      return;
+  // Hide male-specific external genitalia whenever Female or Child body profile is active
+  const enforceBodyProfileExclusions = useCallback((viewer: AtlasViewer, profile: BodyProfile) => {
+    if (profile === 'male') return;
+    const validIds = MALE_ONLY_STRUCTURE_IDS.filter((id) => viewer.catalog.index.get(id));
+    if (validIds.length > 0) {
+      viewer.hide(validIds, { source: 'ui' });
     }
+  }, []);
 
-    if (plate.mode === 'focus-surroundings' && plate.focusId) {
-      await viewer.reset();
-      await viewer.showSurroundings(plate.focusId, {
-        level: plate.surroundingsLevel ?? 2,
-        transparency: plate.transparency ?? 0.8,
-        source: 'ui',
-        focus: true,
+  // Switch between Adult Male, Adult Female, and Child (~6 yr) body profiles
+  const handleChangeBodyProfile = useCallback(
+    (profile: BodyProfile) => {
+      bodyProfileRef.current = profile;
+      const viewer = viewerRef.current;
+      const defaults = BODY_PROFILE_DEFAULTS[profile];
+      if (viewer) {
+        viewer.setBodyProfile(profile);
+        enforceBodyProfileExclusions(viewer, profile);
+      }
+      setPhysConfig((prev) => {
+        const next: PhysiologyConfig = {
+          ...prev,
+          bodyProfile: profile,
+          bpm: defaults.bpm,
+          rpm: defaults.rpm,
+        };
+        physiologyRef.current?.setConfig(next);
+        return next;
       });
-      if (plate.view) viewer.setView(plate.view, { animate: true });
-      return;
-    }
+      if (viewer) {
+        viewer.frameAll({ animate: true });
+      }
+    },
+    [enforceBodyProfileExclusions],
+  );
 
-    await viewer.reset();
-    await viewer.addStructures(plate.structureIds, {
-      select: false,
-      focus: false,
-      source: 'ui',
-    });
+  // Apply a curated plate cleanly
+  const applyPlate = useCallback(
+    async (viewer: AtlasViewer, plate: CuratedPlate) => {
+      setActivePlate(plate.id);
+      setActivePathology(null);
+      setLayerOpacities({});
+      viewer.clearStructureOpacities();
+      setPhysConfig((prev) => {
+        if (!prev.pathology.pathologyId) return prev;
+        const defaults = BODY_PROFILE_DEFAULTS[prev.bodyProfile];
+        const next = {
+          ...prev,
+          circulatory: false,
+          respiratory: false,
+          nervous: false,
+          digestive: false,
+          urinary: false,
+          endocrine: false,
+          lymphatic: false,
+          locomotor: false,
+          playing: false,
+          bpm: defaults.bpm,
+          rpm: defaults.rpm,
+          pathology: { ...NORMAL_PATHOLOGY_MODIFIERS },
+        };
+        physiologyRef.current?.setConfig(next);
+        return next;
+      });
+      if (plate.mode === 'all') {
+        viewer.clearIsolation({ source: 'ui' });
+        viewer.exitSurroundings({ source: 'ui' });
+        await viewer.loadAll();
+        viewer.showHidden({ source: 'ui' });
+        enforceBodyProfileExclusions(viewer, bodyProfileRef.current);
+        viewer.setView(plate.view ?? 'anterior', { animate: true });
+        return;
+      }
 
-    if (plate.mode === 'multi-focus' && plate.focusId) {
-      await viewer.selectStructure(plate.focusId, {
+      if (plate.mode === 'focus-surroundings' && plate.focusId) {
+        await viewer.reset();
+        await viewer.showSurroundings(plate.focusId, {
+          level: plate.surroundingsLevel ?? 2,
+          transparency: plate.transparency ?? 0.8,
+          source: 'ui',
+          focus: true,
+        });
+        enforceBodyProfileExclusions(viewer, bodyProfileRef.current);
+        if (plate.view) viewer.setView(plate.view, { animate: true });
+        return;
+      }
+
+      await viewer.reset();
+      await viewer.addStructures(plate.structureIds, {
+        select: false,
+        focus: false,
+        source: 'ui',
+      });
+      enforceBodyProfileExclusions(viewer, bodyProfileRef.current);
+
+      if (plate.mode === 'multi-focus' && plate.focusId) {
+        await viewer.selectStructure(plate.focusId, {
+          source: 'ui',
+          focus: true,
+          ensureVisible: false,
+        });
+      } else {
+        viewer.frameAll({ animate: true });
+      }
+      if (plate.view) {
+        viewer.setView(plate.view, { animate: true });
+      }
+    },
+    [enforceBodyProfileExclusions],
+  );
+
+  // Load & focus a pathology in 3D with X-Ray context (auto-switching body profile when recommended)
+  const applyPathology = useCallback(
+    async (pathology: PathologyEntry) => {
+      const viewer = viewerRef.current;
+      if (!viewer) return;
+      setActivePlate('');
+      setActivePathology(pathology);
+      setSidebarOpen(false);
+      setLayerOpacities({});
+      viewer.clearStructureOpacities();
+
+      const targetProfile: BodyProfile = pathology.recommendedBodyProfile ?? bodyProfileRef.current;
+      if (targetProfile !== bodyProfileRef.current) {
+        bodyProfileRef.current = targetProfile;
+        viewer.setBodyProfile(targetProfile);
+        setPhysConfig((prev) => {
+          const next = { ...prev, bodyProfile: targetProfile };
+          physiologyRef.current?.setConfig(next);
+          return next;
+        });
+      }
+
+      await viewer.reset();
+      await viewer.addStructures(pathology.sceneIds, {
+        select: false,
+        focus: false,
+        source: 'ui',
+      });
+      enforceBodyProfileExclusions(viewer, targetProfile);
+      await viewer.selectStructure(pathology.focusId, {
         source: 'ui',
         focus: true,
         ensureVisible: false,
       });
-    } else {
-      viewer.frameAll({ animate: true });
-    }
-    if (plate.view) {
-      viewer.setView(plate.view, { animate: true });
-    }
-  }, []);
-
-  // Load & focus a pathology in 3D with X-Ray context
-  const applyPathology = useCallback(async (pathology: PathologyEntry) => {
-    const viewer = viewerRef.current;
-    if (!viewer) return;
-    setActivePlate('');
-    setActivePathology(pathology);
-    setSidebarOpen(false);
-
-    await viewer.reset();
-    await viewer.addStructures(pathology.sceneIds, {
-      select: false,
-      focus: false,
-      source: 'ui',
-    });
-    await viewer.selectStructure(pathology.focusId, {
-      source: 'ui',
-      focus: true,
-      ensureVisible: false,
-    });
-    viewer.setTransparency(pathology.xrayTransparency, { source: 'ui' });
-    setTransparency(viewer.transparency);
-    if (pathology.view) {
-      viewer.setView(pathology.view, { animate: true });
-    }
-  }, []);
+      viewer.setTransparency(pathology.xrayTransparency, { source: 'ui' });
+      setTransparency(viewer.transparency);
+      if (pathology.view) {
+        viewer.setView(pathology.view, { animate: true });
+      }
+    },
+    [enforceBodyProfileExclusions],
+  );
 
   // Update live 3D physiology animation config
   const updatePhysiology = useCallback((partial: Partial<PhysiologyConfig>) => {
@@ -308,6 +376,7 @@ export const App: React.FC = () => {
   // Close pathology panel and restore healthy physiology modifiers
   const handleClosePathology = useCallback(() => {
     setActivePathology(null);
+    const defaults = BODY_PROFILE_DEFAULTS[bodyProfileRef.current];
     updatePhysiology({
       circulatory: false,
       respiratory: false,
@@ -318,8 +387,8 @@ export const App: React.FC = () => {
       lymphatic: false,
       locomotor: false,
       playing: false,
-      bpm: 72,
-      rpm: 14,
+      bpm: defaults.bpm,
+      rpm: defaults.rpm,
       pathology: { ...NORMAL_PATHOLOGY_MODIFIERS },
     });
   }, [updatePhysiology]);
@@ -582,8 +651,60 @@ export const App: React.FC = () => {
       viewer.hide(sys.structureIds, { source: 'ui' });
     } else {
       await viewer.show(sys.structureIds, { source: 'ui' });
+      enforceBodyProfileExclusions(viewer, bodyProfileRef.current);
+      const savedOp = layerOpacities[sys.id];
+      if (savedOp !== undefined && savedOp > 0 && savedOp < 100) {
+        viewer.setStructureOpacities(sys.structureIds, savedOp / 100);
+      }
     }
   };
+
+  // Independent per-layer fade opacity (0% hidden .. 1..99% translucent GPU pass .. 100% solid opaque)
+  const handleSetLayerOpacity = useCallback(
+    async (sys: SystemDefinition, pct: number) => {
+      const viewer = viewerRef.current;
+      if (!viewer) return;
+      const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+      setActivePlate('');
+
+      if (clamped <= 0) {
+        setLayerOpacities((prev) => {
+          if (!(sys.id in prev)) return prev;
+          const next = { ...prev };
+          delete next[sys.id];
+          return next;
+        });
+        viewer.clearStructureOpacities(sys.structureIds);
+        if (isSystemVisible(sys)) {
+          viewer.hide(sys.structureIds, { source: 'ui' });
+        }
+        return;
+      }
+
+      setLayerOpacities((prev) => {
+        if (clamped >= 100) {
+          if (!(sys.id in prev)) return prev;
+          const next = { ...prev };
+          delete next[sys.id];
+          return next;
+        }
+        return { ...prev, [sys.id]: clamped };
+      });
+
+      if (!isSystemVisible(sys)) {
+        await viewer.show(sys.structureIds, { source: 'ui' });
+        enforceBodyProfileExclusions(viewer, bodyProfileRef.current);
+      }
+      viewer.setStructureOpacities(sys.structureIds, clamped / 100);
+    },
+    [enforceBodyProfileExclusions, isSystemVisible],
+  );
+
+  const handleResetLayerOpacities = useCallback(() => {
+    const viewer = viewerRef.current;
+    setLayerOpacities({});
+    viewer?.clearStructureOpacities();
+  }, []);
 
   // Apply body coverage percentage (0% = hide all, 1..99% = peel anatomical layers, 100% = full body)
   const handleApplyBodyPercentage = useCallback(async (pct: number) => {
@@ -591,6 +712,8 @@ export const App: React.FC = () => {
     if (!viewer) return;
     setActivePlate(pct >= 100 ? 'full-body' : '');
     setActivePathology(null);
+    setLayerOpacities({});
+    viewer.clearStructureOpacities();
 
     if (pct <= 0) {
       viewer.clearIsolation({ source: 'ui' });
@@ -604,6 +727,7 @@ export const App: React.FC = () => {
       viewer.exitSurroundings({ source: 'ui' });
       await viewer.loadAll();
       viewer.showHidden({ source: 'ui' });
+      enforceBodyProfileExclusions(viewer, bodyProfileRef.current);
       return;
     }
 
@@ -635,7 +759,8 @@ export const App: React.FC = () => {
     if (toHide.length > 0) {
       viewer.hide(toHide, { source: 'ui' });
     }
-  }, []);
+    enforceBodyProfileExclusions(viewer, bodyProfileRef.current);
+  }, [enforceBodyProfileExclusions]);
 
   const handleSoloSystem = async (sys: SystemDefinition) => {
     const viewer = viewerRef.current;
@@ -916,12 +1041,22 @@ export const App: React.FC = () => {
             </select>
           </label>
 
+          <BodyProfileSelector
+            profile={physConfig.bodyProfile}
+            lang={lang}
+            disabled={!viewerReady}
+            onChange={handleChangeBodyProfile}
+          />
+
           <BodyCoverageControl
             lang={lang}
             disabled={!viewerReady}
             isSystemVisible={isSystemVisible}
+            layerOpacities={layerOpacities}
             onApplyPercentage={handleApplyBodyPercentage}
             onToggleSystem={handleToggleSystem}
+            onSetLayerOpacity={handleSetLayerOpacity}
+            onResetLayerOpacities={handleResetLayerOpacities}
           />
 
           <button
@@ -1200,7 +1335,19 @@ export const App: React.FC = () => {
                           />
                           <span className="plate-title">{locP.name}</span>
                         </div>
-                        <span className="plate-badge">{ui.severityMap[patho.severity]}</span>
+                        <div className="plate-badges-right">
+                          {patho.recommendedBodyProfile === 'female' && (
+                            <span className="plate-profile-pill female">
+                              {lang === 'en' ? 'Female' : lang === 'pt' ? 'Mulher' : lang === 'fr' ? 'Femme' : lang === 'de' ? 'Frau' : lang === 'la' ? 'Femina' : 'Mujer'}
+                            </span>
+                          )}
+                          {patho.recommendedBodyProfile === 'child' && (
+                            <span className="plate-profile-pill child">
+                              {lang === 'en' ? 'Child' : lang === 'pt' ? 'Criança' : lang === 'fr' ? 'Enfant' : lang === 'de' ? 'Kind' : lang === 'la' ? 'Puer' : 'Niño'}
+                            </span>
+                          )}
+                          <span className="plate-badge">{ui.severityMap[patho.severity]}</span>
+                        </div>
                       </div>
                       <span className="plate-subtitle">{locP.tagline}</span>
                     </button>

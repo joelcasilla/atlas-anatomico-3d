@@ -1,19 +1,20 @@
 # Atlas Anatómico Humano 3D
 
 <p align="center">
-  <strong>Visor interactivo de anatomía humana 3D, simulaciones fisiológicas GPU en vivo (8 sistemas) y atlas clínico 4D de 32 patologías</strong>
+  <strong>Visor interactivo de anatomía humana 3D multi-cuerpo (Hombre · Mujer · Niño), degradado independiente por capas, fisiología GPU en vivo (8 sistemas) y atlas clínico 4D de 38 patologías</strong>
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white" alt="React 19" />
   <img src="https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white" alt="TypeScript 5.7" />
   <img src="https://img.shields.io/badge/Three.js-WebGL2%20%7C%20GLSL3-0EA5E9" alt="Three.js WebGL2 GLSL3" />
+  <img src="https://img.shields.io/badge/Perfiles-Hombre%20%C2%B7%20Mujer%20%C2%B7%20Ni%C3%B1o-EC4899" alt="Perfiles Hombre Mujer Niño" />
   <img src="https://img.shields.io/badge/Fisiolog%C3%ADa%203D-8%20sistemas%20en%20vivo-22C55E" alt="Fisiología 3D 8 sistemas" />
-  <img src="https://img.shields.io/badge/Patolog%C3%ADas-32%20%7C%204D%20en%20vivo-F43F5E" alt="32 Patologías 4D" />
+  <img src="https://img.shields.io/badge/Patolog%C3%ADas-38%20%7C%204D%20en%20vivo-F43F5E" alt="38 Patologías 4D" />
   <img src="https://img.shields.io/badge/Idiomas-ES%20%C2%B7%20EN%20%C2%B7%20PT%20%C2%B7%20FR%20%C2%B7%20DE%20%C2%B7%20LA-10B981" alt="6 Idiomas" />
 </p>
 
-**Atlas Anatómico Humano 3D** es una aplicación web educativa de anatomía, fisiología dinámica y patología clínica construida con **React, TypeScript, Vite, Three.js y WebGL2 (GLSL3)** sobre el catálogo de [`@authorod/svitylo-3d-anatomy-atlas`](https://github.com/authorOd/3d-anatomy-atlas). Permite explorar **~4.484 estructuras anatómicas reales** organizadas en **13 sistemas y capas**, observar **animaciones fisiológicas 3D en tiempo real** con deformación orgánica en GPU y flujos hemodinámicos/neuronales/viscerales en **8 sistemas**, pelar capas del cuerpo de `0 %` a `100 %`, estudiar **32 enfermedades** con simulación 3D acoplada a **4 estadios evolutivos** y correlacionar la anatomía con **58 estudios reales de imagen médica** (TC, RM, radiografías, coronariografías, endoscopias e histopatología).
+**Atlas Anatómico Humano 3D** es una aplicación web educativa de anatomía, fisiología dinámica y patología clínica construida con **React, TypeScript, Vite, Three.js y WebGL2 (GLSL3)** sobre el catálogo de [`@authorod/svitylo-3d-anatomy-atlas`](https://github.com/authorOd/3d-anatomy-atlas). Permite explorar **~4.484 estructuras anatómicas reales** organizadas en **13 sistemas y capas** en **3 perfiles corporales** (**Hombre**, **Mujer** con órganos reproductores/mamarios 3D y **Niño** con alometría pediátrica), observar **animaciones fisiológicas 3D en tiempo real** con deformación orgánica en GPU y flujos hemodinámicos/neuronales/viscerales en **8 sistemas**, regular el **degradado (opacidad `0 %–100 %`) independiente por cada capa anatómica**, estudiar **38 enfermedades** (incluidas 4 femeninas y 2 pediátricas) con simulación 3D acoplada a **4 estadios evolutivos** y correlacionar la anatomía con **58 estudios reales de imagen médica** (TC, RM, radiografías, coronariografías, endoscopias e histopatología).
 
 Funciona **100 % en el navegador**, sin backend externo ni telemetría, con interfaz y búsqueda en **6 idiomas** incluida *Terminologia Anatomica* en latín.
 
@@ -35,9 +36,9 @@ Al seleccionar cualquier estructura directamente sobre el modelo 3D, desde el bu
 
 ---
 
-### 2. Atlas visual de 32 patologías y Evolución Clínica 4D
+### 2. Atlas visual de 38 patologías y Evolución Clínica 4D
 
-El módulo de **Patologías** integra **32 enfermedades** distribuidas en **12 sistemas corporales**, con búsqueda instantánea por nombre, síntoma o código **ICD-11 (CIE-11)** y filtros rápidos por sistema.
+El módulo de **Patologías** integra **38 enfermedades** distribuidas en **13 sistemas corporales** (incluyendo 4 condiciones femeninas/materno-fetales y 2 pediátricas con auto-cambio de perfil corporal), con búsqueda instantánea por nombre, síntoma o código **ICD-11 (CIE-11)** y filtros rápidos por sistema.
 
 Al abrir cualquier enfermedad, el visor 3D enfoca automáticamente el órgano afectado dentro de su contexto anatómico en **Rayos X** y muestra un panel clínico interactivo con:
 
@@ -85,8 +86,7 @@ El motor WebGL2 fue extendido con un pipeline de **3 pasadas** (*Opaco → Efect
 - **Sistema Respiratorio:** expansión pulmonar tridimensional contenida dentro de la caja torácica, descenso del diafragma, apertura costal en *asa de balde* y flujo aéreo bidireccional (`O₂` cian / `CO₂` violeta) con medidor de volumen pulmonar (`8–32 RPM`).
 - **Actividad Cerebral y Nerviosa:** **5 modos cognitivos** (*Global*, *Visión*, *Lenguaje — Broca y Wernicke*, *Motor* y *Memoria*), ondas EEG corticales por lóbulo, **conectoma sináptico 3D interno** e impulsos nerviosos por médula, pares craneales y extremidades.
 - **Digestivo, Urinario, Endocrino, Linfático y Locomotor/Piel:** peristalsis GI con bilis/páncreas/vena porta; filtración glomerular, peristalsis ureteral y llenado/micción vesical; **4 ejes hormonales** (*Estrés HPA, Insulina, Tiroides, Circadiano*); drenaje linfático por 163 cadenas ganglionares; EMG isométrica, hematopoyesis en médula ósea y termorregulación cutánea.
-- **Acoplamiento clínico 4D (32 / 32 patologías):** al abrir cualquier patología y cambiar entre `Estadio 0 → 3`, el modelo 3D refleja en tiempo real la alteración fisiopatológica (elevación ST en infarto, temblor auricular en FA, colapso pulmonar unilateral en neumotórax, silencio cortical + penumbra hipóxica en ACV, tormenta epiléptica >36 Hz, cálculo obstructivo en uréter izquierdo con caída de TFG, porosidad trabecular en osteoporosis, etc.).
-- **Control interactivo `Cuerpo XX% ▾`:** deslizador continuo de `0 %` a `100 %` para pelar progresivamente las 11 capas anatómicas desde el núcleo esquelético hasta la piel externa, o activar/desactivar capas individuales en un clic.
+- **Acoplamiento clínico 4D (38 / 38 patologías):** al abrir cualquier patología y cambiar entre `Estadio 0 → 3`, el modelo 3D refleja en tiempo real la alteración fisiopatológica (elevación ST en infarto, temblor auricular en FA, colapso pulmonar unilateral en neumotórax, silencio cortical + penumbra hipóxica en ACV, tormenta epiléptica >36 Hz, cálculo obstructivo en uréter izquierdo con caída de TFG, porosidad trabecular en osteoporosis, expansión uterina gestacional + latido fetal a 145 LPM, cortocircuito CIV pediátrico, etc.).
 
 | Circulatorio en vivo (Latido + Flujo O₂/CO₂ + ECG) | Respiratorio en vivo (Pulmones + Diafragma + Flujo aéreo) |
 | :---: | :---: |
@@ -96,7 +96,21 @@ El motor WebGL2 fue extendido con un pipeline de **3 pasadas** (*Opaco → Efect
 | :---: | :---: |
 | ![Actividad cerebral 3D en modo Lenguaje con ondas corticales, conectoma interno e impulsos nerviosos](docs/images/09-fisiologia-cerebro.png) | ![Patología 4D acoplada a fisiología 3D en Litiasis Renal estadio Irreversible con cálculo ureteral izquierdo y caída de TFG](docs/images/10-patologia-4d-fisiologia.png) |
 
-![Control interactivo de porcentaje corporal Cuerpo XX% con deslizador 0–100 % y selector por capas anatómicas](docs/images/11-cuerpo-porcentaje-capas.png)
+---
+
+### 6. Perfiles Corporales 3D (`Hombre · Mujer · Niño`) y Degradado Independiente por Capas
+
+- **Morfología antropométrica y alometría pediátrica en GPU (`GLSL3`):** cambia al instante entre **Hombre (`1.74 m`)**, **Mujer (`1.63 m`, pelvis ginecoide, cintura/hombros estilizados y órganos femeninos 3D: útero, trompas, ovarios y glándulas mamarias)** y **Niño (`1.12 m`, proporción craneal pediátrica ~1:5, timo agrandado `+48 %`, cartílagos epifisarios de crecimiento y constantes vitales pediátricas `102 LPM / 24 RPM`)**. Todas las trayectorias de los 8 sistemas fisiológicos se adaptan automáticamente al perfil activo.
+- **6 nuevas patologías femeninas y pediátricas con auto-cambio de cuerpo:** *Cáncer de Mama*, *Endometriosis y Miomas Uterinos*, *Síndrome de Ovario Poliquístico (SOP)*, *Embarazo — Fisiología Materno-Fetal* (con crecimiento uterino tridimensional 1.er → 3.er trimestre y pulso fetal), *Bronquiolitis Pediátrica (VRS)* y *Comunicación Interventricular (CIV Pediátrica)*.
+- **Degradado independiente por capa anatómica (`0 %–100 %`):** dentro del menú **`Cuerpo XX% ▾`**, además del control global de cobertura, cada una de las 11 capas anatómicas posee su propio **deslizador de opacidad GPU** ordenado por profundidad anatómica (*esquelético → vísceras → muscular → piel*), permitiendo visualizar simultáneamente piel al `20 %`, musculatura al `45 %` y huesos/órganos/vasos al `100 %` sin artefactos de solapamiento.
+
+| Perfil Mujer 3D (Pelvis ginecoide + capas translúcidas) | Perfil Niño Pediátrico 3D (Alometría + 102 LPM / 24 RPM en vivo) |
+| :---: | :---: |
+| ![Perfil anatómico femenino 3D con pelvis ginecoide y degradado translúcido de piel y musculatura](docs/images/12-cuerpo-femenino-3d.png) | ![Perfil anatómico pediátrico 3D con alometría infantil, placas de crecimiento y fisiología en vivo a 102 LPM y 24 RPM](docs/images/13-cuerpo-nino-pediatrico-3d.png) |
+
+| Embarazo — Fisiología Materno-Fetal 4D (3.er Trimestre) | Degradado Independiente por Capas (Piel 20% + Muscular 45%) |
+| :---: | :---: |
+| ![Simulación 4D de Embarazo en 3.er trimestre con útero grávido 3D, pulso cardíaco fetal y adaptación fisiológica](docs/images/14-embarazo-fisiologia-materno-fetal.png) | ![Control interactivo de degradado independiente por capa anatómica con piel al 20%, muscular al 45% y esqueleto/órganos al 100%](docs/images/15-degradado-independiente-capas.png) |
 
 ---
 
@@ -134,7 +148,7 @@ El motor WebGL2 fue extendido con un pipeline de **3 pasadas** (*Opaco → Efect
 10. **Vísceras Abdominales** — digestivo, urinario, glándulas endocrinas y bazo.
 
 <details>
-<summary><strong>Ver catálogo completo de las 32 patologías incluidas (con códigos ICD-11)</strong></summary>
+<summary><strong>Ver catálogo completo de las 38 patologías incluidas (con códigos ICD-11)</strong></summary>
 
 | Sistema | Patología | Código ICD-11 | Tipo |
 | --- | --- | :---: | :---: |
@@ -170,6 +184,12 @@ El motor WebGL2 fue extendido con un pipeline de **3 pasadas** (*Opaco → Efect
 | **Endocrino** | Diabetes Mellitus y Microangiopatía | `5A11` | Crónica |
 | **Linfático** | Linfoma y Linfadenopatía | `2A80` | Crónica |
 | **Tegumentario** | Melanoma Cutáneo | `2C30` | Crónica |
+| **Reproductor (Mujer)** | Cáncer de Mama (Carcinoma Ductal) | `2C61` | Crónica |
+| **Reproductor (Mujer)** | Endometriosis y Miomas Uterinos | `GA10` | Crónica |
+| **Endocrino (Mujer)** | Síndrome de Ovario Poliquístico (SOP) | `5A80` | Crónica |
+| **Reproductor (Mujer)** | Embarazo — Fisiología Materno-Fetal | `JA00` | Mecánica |
+| **Respiratorio (Niño)** | Bronquiolitis Pediátrica (VRS) | `CA41` | Aguda |
+| **Circulatorio (Niño)** | Comunicación Interventricular (CIV Pediátrica) | `LA88` | Mecánica |
 
 </details>
 
@@ -179,20 +199,21 @@ El motor WebGL2 fue extendido con un pipeline de **3 pasadas** (*Opaco → Efect
 
 ```text
 atlas-anatomico-3d/
-├── docs/images/                    # 11 capturas verificadas del README (anatomía, 4D y fisiología)
+├── docs/images/                    # 15 capturas verificadas del README (anatomía, 4D, fisiología y multi-cuerpo)
 ├── scripts/
 │   └── extract-physiology-anchors.mjs # Extractor offline de 49 órganos, 53 rutas y 102 nodos desde GLB
 ├── public/
 │   ├── anatomy-data/               # Modelos GLB y manifiesto 3D (~96 MB, generados en npm install)
 │   └── pathology-images/           # 58 estudios médicos reales locales con licencia abierta
 ├── src/
-│   ├── App.tsx                     # Orquestador del visor WebGL2, fisiología 3D, cobertura y patologías
+│   ├── App.tsx                     # Orquestador del visor WebGL2, multi-cuerpo, fisiología 3D, capas y patologías
 │   ├── engine/
-│   │   ├── atlas/                  # Motor WebGL2 extensible (AtlasViewer, AtlasRenderer 3-pass, GLSL3)
-│   │   └── physiology/             # PhysiologyController, 8 efectos 3D y 32/32 perfiles patológicos 4D
+│   │   ├── atlas/                  # Motor WebGL2 extensible (AtlasViewer, AtlasRenderer 3-pass, opacidad por capa, GLSL3)
+│   │   └── physiology/             # PhysiologyController, bodyMorph, BodyProfileOrgans, 8 efectos 3D y 38/38 perfiles 4D
 │   ├── components/
 │   │   ├── AnatomyTree.tsx         # Árbol jerárquico interactivo de ~4.484 nodos
-│   │   ├── BodyCoverageControl.tsx # Selector interactivo Cuerpo 0–100 % y disección por capas
+│   │   ├── BodyProfileSelector.tsx # Selector global de perfil corporal (Hombre · Mujer · Niño)
+│   │   ├── BodyCoverageControl.tsx # Control Cuerpo 0–100 % y degradado independiente por cada capa anatómica
 │   │   ├── PhysiologyPanel.tsx     # Panel Fisiología 3D (8 sistemas, ECG/EEG/TFG, modos y presets)
 │   │   ├── InspectorPanel.tsx      # Ficha anatómica, controles de disección y notas clínicas
 │   │   ├── PathologyPanel.tsx      # Panel de patologías, evolución 4D con fisiología viva y lightbox
@@ -202,7 +223,8 @@ atlas-anatomico-3d/
 │   │   ├── anatomySpanish.ts       # 13 sistemas, 10 láminas curadas, sinónimos y notas clínicas
 │   │   ├── physiologyAnchors.json  # Coordenadas 3D exactas (órganos, vasos, vías, conectoma y ganglios)
 │   │   ├── pathologies.ts          # Primer conjunto de 18 patologías clínicas
-│   │   ├── extraPathologies.ts     # Ampliación con 14 patologías adicionales (total: 32)
+│   │   ├── extraPathologies.ts     # Ampliación con 14 patologías adicionales
+│   │   ├── bodyProfilePathologies.ts # 6 patologías femeninas y pediátricas + progresiones 4D (total: 38)
 │   │   ├── pathologyProgression.ts # Estadios 4D, tiempos, punto de no retorno y desenlaces
 │   │   ├── extraProgression.ts     # Evolución clínica 4D de las patologías ampliadas
 │   │   └── pathologyImages.ts      # Metadatos, descripciones y licencias de las 58 imágenes reales

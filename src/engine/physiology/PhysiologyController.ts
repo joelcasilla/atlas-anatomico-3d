@@ -1,5 +1,7 @@
 import type { AtlasViewer } from '../atlas/index.js';
 import { buildMeshAnimGroups, buildShaderAnchors } from './assignAnimGroups.js';
+import { BODY_PROFILE_INDEX } from './bodyMorph.js';
+import { BodyProfileOrgans } from './BodyProfileOrgans.js';
 import { CirculatoryEffect, evaluateCardiacCycle } from './CirculatoryEffect.js';
 import { DigestiveEffect } from './DigestiveEffect.js';
 import { EndocrineEffect } from './EndocrineEffect.js';
@@ -34,6 +36,7 @@ export class PhysiologyController {
   private readonly endocrine = new EndocrineEffect();
   private readonly lymphatic = new LymphaticEffect();
   private readonly locomotor = new LocomotorEffect();
+  private readonly bodyOrgans = new BodyProfileOrgans();
 
   private config: PhysiologyConfig = { ...DEFAULT_PHYSIOLOGY_CONFIG };
   private simTime = 0;
@@ -62,6 +65,7 @@ export class PhysiologyController {
         this.endocrine.group,
         this.lymphatic.group,
         this.locomotor.group,
+        this.bodyOrgans.group,
       );
     }
 
@@ -131,8 +135,11 @@ export class PhysiologyController {
     const bladder = evaluateBladderCycle(this.bladderPhase);
 
     // 1. Update GPU Vertex & Fragment Shader physiological + pathological uniforms across all 8 systems
+    const bodyProfile = this.config.bodyProfile ?? 'male';
+    this.viewer.setBodyProfile(bodyProfile);
     this.viewer.setPhysiologyState({
       time: this.simTime,
+      bodyProfile: BODY_PROFILE_INDEX[bodyProfile],
       circActive: this.config.circulatory,
       heartAtria: this.config.circulatory ? cardiac.atria : 0,
       heartVentricle: this.config.circulatory ? cardiac.ventricle : 0,
@@ -170,11 +177,12 @@ export class PhysiologyController {
       locomotorSeverity: patho.locomotorSeverity,
     });
 
-    // 2. Update all 8 3D scene particle & guide subsystems
+    // 2. Update all 8 3D scene particle & guide subsystems + profile-specific 3D organs
     const commonOpts = {
       showParticles: this.config.showParticles,
       showGuides: this.config.showVesselGuides,
       pathology: patho,
+      bodyProfile,
     };
 
     this.circulatory.update(effDt, cardiac, this.config.bpm, {
@@ -209,6 +217,7 @@ export class PhysiologyController {
       ...commonOpts,
       visible: this.config.locomotor,
     });
+    this.bodyOrgans.update(effDt, bodyProfile, patho, this.config.endocrine);
 
     // 3. Emit throttled telemetry (~20 Hz)
     if (this.telemetryListener && nowMs - this.lastTelemetryAt >= 48) {
@@ -277,6 +286,7 @@ export class PhysiologyController {
         this.endocrine.group,
         this.lymphatic.group,
         this.locomotor.group,
+        this.bodyOrgans.group,
       );
     }
     this.circulatory.dispose();
@@ -287,5 +297,6 @@ export class PhysiologyController {
     this.endocrine.dispose();
     this.lymphatic.dispose();
     this.locomotor.dispose();
+    this.bodyOrgans.dispose();
   }
 }

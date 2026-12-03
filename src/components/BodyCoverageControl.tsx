@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Eye, EyeOff, Power, Sparkles } from 'lucide-react';
+import { ChevronDown, Eye, EyeOff, Power, RotateCcw, Sparkles } from 'lucide-react';
 import type { AppLang } from '../i18n/translations';
 import { ANATOMY_SYSTEMS, type SystemDefinition } from '../data/anatomySpanish';
 import { getLocalizedSystem } from '../i18n/helpers';
@@ -50,55 +50,69 @@ const LABELS: Record<
     disableAll: string;
     fullBody: string;
     layersLabel: string;
+    resetFade: string;
+    fadeHint: string;
   }
 > = {
   es: {
     bodyWord: 'Cuerpo',
-    title: 'Porcentaje del cuerpo visible',
-    subtitle: 'Desliza de núcleo óseo (10%) hasta piel externa (100%) o desactiva capas',
+    title: 'Porcentaje y degradado por capas',
+    subtitle: 'Desliza el cuerpo completo o regula el degradado independiente de cada capa',
     disableAll: 'Desactivar (0%)',
     fullBody: 'Todo (100%)',
-    layersLabel: 'Capas anatómicas',
+    layersLabel: 'Capas anatómicas (opacidad)',
+    resetFade: 'Opacidad 100%',
+    fadeHint: 'Degradado de capa',
   },
   en: {
     bodyWord: 'Body',
-    title: 'Visible body coverage',
-    subtitle: 'Slide from skeletal core (10%) to outer skin (100%) or toggle layers',
+    title: 'Body coverage & layer fade',
+    subtitle: 'Slide full body coverage or adjust independent fade opacity per layer',
     disableAll: 'Disable all (0%)',
     fullBody: 'Full (100%)',
-    layersLabel: 'Anatomical layers',
+    layersLabel: 'Anatomical layers (opacity)',
+    resetFade: '100% Solid',
+    fadeHint: 'Layer fade',
   },
   pt: {
     bodyWord: 'Corpo',
-    title: 'Porcentagem do corpo visível',
-    subtitle: 'Deslize do núcleo ósseo (10%) até a pele (100%) ou desative camadas',
+    title: 'Cobertura e degradê por camadas',
+    subtitle: 'Deslize o corpo completo ou ajuste o degradê independente de cada camada',
     disableAll: 'Desativar (0%)',
     fullBody: 'Tudo (100%)',
-    layersLabel: 'Camadas anatômicas',
+    layersLabel: 'Camadas anatômicas (opacidade)',
+    resetFade: 'Opacidade 100%',
+    fadeHint: 'Degradê da camada',
   },
   fr: {
     bodyWord: 'Corps',
-    title: 'Pourcentage du corps visible',
-    subtitle: 'Glissez du squelette (10%) jusqu’à la peau (100%) ou désactivez des couches',
+    title: 'Couverture et fondu par couche',
+    subtitle: 'Glissez le corps entier ou réglez l’opacité indépendante de chaque couche',
     disableAll: 'Désactiver (0%)',
     fullBody: 'Tout (100%)',
-    layersLabel: 'Couches anatomiques',
+    layersLabel: 'Couches anatomiques (opacité)',
+    resetFade: 'Opacité 100%',
+    fadeHint: 'Fondu de couche',
   },
   de: {
     bodyWord: 'Körper',
-    title: 'Sichtbarer Körperanteil',
-    subtitle: 'Vom Skelettkern (10%) bis zur Haut (100%) ziehen oder Schichten umschalten',
+    title: 'Körperanteil & Schicht-Transparenz',
+    subtitle: 'Gesamtkörper steuern oder jede Schicht unabhängig ausblenden',
     disableAll: 'Ausblenden (0%)',
     fullBody: 'Alles (100%)',
-    layersLabel: 'Anatomische Schichten',
+    layersLabel: 'Anatomische Schichten (Deckkraft)',
+    resetFade: '100% Deckkraft',
+    fadeHint: 'Schicht-Deckkraft',
   },
   la: {
     bodyWord: 'Corpus',
-    title: 'Portio corporis visibilis',
-    subtitle: 'A sceleto (10%) ad cutem (100%)',
+    title: 'Portio et opacitas stratorum',
+    subtitle: 'A sceleto ad cutem vel opacitas singularum stratorum',
     disableAll: 'Occultare (0%)',
     fullBody: 'Totum (100%)',
-    layersLabel: 'Strata anatomica',
+    layersLabel: 'Strata anatomica (opacitas)',
+    resetFade: 'Opacitas 100%',
+    fadeHint: 'Opacitas strati',
   },
 };
 
@@ -108,31 +122,46 @@ interface BodyCoverageControlProps {
   lang: AppLang;
   disabled: boolean;
   isSystemVisible: (sys: SystemDefinition) => boolean;
+  layerOpacities: Record<string, number>;
   onApplyPercentage: (pct: number) => void;
   onToggleSystem: (sys: SystemDefinition) => void;
+  onSetLayerOpacity: (sys: SystemDefinition, pct: number) => void;
+  onResetLayerOpacities: () => void;
 }
 
 export const BodyCoverageControl: React.FC<BodyCoverageControlProps> = ({
   lang,
   disabled,
   isSystemVisible,
+  layerOpacities,
   onApplyPercentage,
   onToggleSystem,
+  onSetLayerOpacity,
+  onResetLayerOpacities,
 }) => {
   const [open, setOpen] = useState(false);
   const [sliderPct, setSliderPct] = useState<number | null>(null);
+  const rememberedOpacityRef = useRef<Record<string, number>>({});
   const wrapRef = useRef<HTMLDivElement>(null);
   const t = LABELS[lang];
 
-  // Compute live percentage from currently visible layers
-  const livePct = useMemo(() => {
-    let activeCount = 0;
+  // Compute live percentage weighted by independent layer opacities
+  const { livePct, hasFadedLayers } = useMemo(() => {
+    let weightedSum = 0;
+    let faded = false;
     for (const layer of BODY_COVERAGE_LAYERS) {
       const sys = SYSTEMS_MAP.get(layer.systemId);
-      if (sys && isSystemVisible(sys)) activeCount++;
+      if (sys && isSystemVisible(sys)) {
+        const op = layerOpacities[layer.systemId] ?? 100;
+        weightedSum += op / 100;
+        if (op > 0 && op < 100) faded = true;
+      }
     }
-    return Math.round((activeCount / BODY_COVERAGE_LAYERS.length) * 100);
-  }, [isSystemVisible]);
+    return {
+      livePct: Math.round((weightedSum / BODY_COVERAGE_LAYERS.length) * 100),
+      hasFadedLayers: faded,
+    };
+  }, [isSystemVisible, layerOpacities]);
 
   const displayedPct = sliderPct ?? livePct;
 
@@ -168,7 +197,7 @@ export const BodyCoverageControl: React.FC<BodyCoverageControlProps> = ({
     <div className="body-coverage-wrap" ref={wrapRef}>
       <button
         type="button"
-        className={`btn-accent body-coverage-trigger ${displayedPct === 0 ? 'off' : ''}`}
+        className={`btn-accent body-coverage-trigger body-coverage-btn ${displayedPct === 0 ? 'off' : ''}`}
         disabled={disabled}
         aria-expanded={open}
         aria-haspopup="dialog"
@@ -222,7 +251,7 @@ export const BodyCoverageControl: React.FC<BodyCoverageControlProps> = ({
                 <button
                   key={p}
                   type="button"
-                  className={`bc-preset-btn ${Math.abs(displayedPct - p) <= 4 ? 'active' : ''}`}
+                  className={`bc-preset-btn ${Math.abs(displayedPct - p) <= 4 && !hasFadedLayers ? 'active' : ''}`}
                   onClick={() => commitPercent(p)}
                 >
                   {p}%
@@ -231,32 +260,124 @@ export const BodyCoverageControl: React.FC<BodyCoverageControlProps> = ({
             </div>
           </div>
 
-          <div className="bc-layers-label">{t.layersLabel}</div>
+          <div className="bc-layers-head">
+            <span className="bc-layers-label">{t.layersLabel}</span>
+            {hasFadedLayers && (
+              <button
+                type="button"
+                className="bc-reset-fade-btn"
+                onClick={() => {
+                  setSliderPct(null);
+                  onResetLayerOpacities();
+                }}
+                title={t.resetFade}
+              >
+                <RotateCcw size={10} />
+                <span>{t.resetFade}</span>
+              </button>
+            )}
+          </div>
+
           <div className="bc-layers-list">
             {BODY_COVERAGE_LAYERS.map((layer) => {
               const sys = SYSTEMS_MAP.get(layer.systemId);
               if (!sys) return null;
               const visible = isSystemVisible(sys);
+              const currentOp = visible ? (layerOpacities[layer.systemId] ?? 100) : 0;
+              const isFaded = visible && currentOp > 0 && currentOp < 100;
               const loc = getLocalizedSystem(sys, lang);
+
               return (
-                <button
+                <div
                   key={layer.systemId}
-                  type="button"
-                  className={`bc-layer-row ${visible ? 'on' : ''}`}
-                  onClick={() => {
-                    setSliderPct(null);
-                    onToggleSystem(sys);
-                  }}
+                  className={`bc-layer-card ${visible ? 'on' : ''} ${isFaded ? 'faded' : ''}`}
+                  data-layer-id={layer.systemId}
                 >
-                  <span className="bc-layer-left">
-                    <span className="system-dot" style={{ backgroundColor: layer.color }} />
-                    <span className="bc-layer-name">{loc.short}</span>
-                  </span>
-                  <span className="bc-layer-right">
-                    <span className="bc-layer-thresh">{layer.threshold}%</span>
-                    {visible ? <Eye size={13} color="#38bdf8" /> : <EyeOff size={13} color="#64748b" />}
-                  </span>
-                </button>
+                  <div className="bc-layer-top">
+                    <button
+                      type="button"
+                      className="bc-layer-toggle"
+                      onClick={() => {
+                        setSliderPct(null);
+                        if (visible) {
+                          if (currentOp > 0) rememberedOpacityRef.current[layer.systemId] = currentOp;
+                          onToggleSystem(sys);
+                        } else {
+                          const restoreOp = rememberedOpacityRef.current[layer.systemId] ?? 100;
+                          if (restoreOp < 100) {
+                            onSetLayerOpacity(sys, restoreOp);
+                          } else {
+                            onToggleSystem(sys);
+                          }
+                        }
+                      }}
+                    >
+                      <span
+                        className="system-dot"
+                        style={{
+                          backgroundColor: layer.color,
+                          opacity: visible ? Math.max(0.28, currentOp / 100) : 0.35,
+                        }}
+                      />
+                      <span className="bc-layer-name">{loc.short}</span>
+                    </button>
+
+                    <div className="bc-layer-right">
+                      <span
+                        className={`bc-layer-op-val ${isFaded ? 'faded' : visible ? 'solid' : 'off'}`}
+                      >
+                        {currentOp}%
+                      </span>
+                      <button
+                        type="button"
+                        className="bc-layer-eye-btn"
+                        aria-label={`${loc.short} ${visible ? 'off' : 'on'}`}
+                        onClick={() => {
+                          setSliderPct(null);
+                          if (visible) {
+                            if (currentOp > 0) rememberedOpacityRef.current[layer.systemId] = currentOp;
+                            onToggleSystem(sys);
+                          } else {
+                            const restoreOp = rememberedOpacityRef.current[layer.systemId] ?? 100;
+                            if (restoreOp < 100) {
+                              onSetLayerOpacity(sys, restoreOp);
+                            } else {
+                              onToggleSystem(sys);
+                            }
+                          }
+                        }}
+                      >
+                        {visible ? (
+                          <Eye size={13} color={isFaded ? '#f59e0b' : '#38bdf8'} />
+                        ) : (
+                          <EyeOff size={13} color="#64748b" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="bc-layer-slider-row">
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={1}
+                      value={currentOp}
+                      className="bc-layer-slider"
+                      style={{ accentColor: layer.color }}
+                      aria-label={`${t.fadeHint}: ${loc.short}`}
+                      data-layer-slider={layer.systemId}
+                      onChange={(e) => {
+                        setSliderPct(null);
+                        const nextPct = Number(e.target.value);
+                        if (nextPct > 0) {
+                          rememberedOpacityRef.current[layer.systemId] = nextPct;
+                        }
+                        onSetLayerOpacity(sys, nextPct);
+                      }}
+                    />
+                  </div>
+                </div>
               );
             })}
           </div>

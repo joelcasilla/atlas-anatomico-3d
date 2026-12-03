@@ -1,4 +1,5 @@
 import { EXTRA_PATHOLOGIES } from './extraPathologies';
+import { BODY_PROFILE_PATHOLOGIES } from './bodyProfilePathologies';
 
 export type PathologyDiagramKind =
   | 'coronary-infarct'
@@ -23,6 +24,8 @@ export type PathologyDiagramKind =
 export interface PathologyEntry {
   id: string;
   systemId: string;
+  /** Optional recommended body profile ('female' | 'child') auto-applied when opening this pathology */
+  recommendedBodyProfile?: 'male' | 'female' | 'child';
   name: string;
   icd11: string;
   severity: 'Aguda' | 'Crónica' | 'Degenerativa' | 'Mecánica';
@@ -638,4 +641,5 @@ export const PATHOLOGIES: PathologyEntry[] = [
     ],
   },
   ...EXTRA_PATHOLOGIES,
+  ...BODY_PROFILE_PATHOLOGIES,
 ];

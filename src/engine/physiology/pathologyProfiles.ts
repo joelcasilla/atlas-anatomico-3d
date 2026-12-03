@@ -75,6 +75,13 @@ export const SUPPORTED_PATHOLOGY_SIM_IDS = new Set([
   'osteoarthritis',
   'rheumatoid-arthritis',
   'melanoma',
+  // Female & Pediatric (6)
+  'breast-cancer',
+  'endometriosis-fibroids',
+  'pcos',
+  'pregnancy-physiology',
+  'pediatric-bronchiolitis',
+  'pediatric-vsd',
 ]);
 
 export function hasPathologySimulation(pathologyId: string): boolean {
@@ -843,6 +850,127 @@ function resolveInner(
             ? 'Uniform cutaneous thermoregulation · No melanocytic lesion'
             : `Asymmetric hypervascular melanocytic lesion · Dermal invasion`,
       });
+
+    // === FEMALE & PEDIATRIC (6) ===
+    case 'breast-cancer':
+      return make({
+        lymphatic: true,
+        modifiers: { ...base, lymphMode: sev > 0 ? 'lymphoma' : 'normal', lymphSeverity: sev * 0.85 },
+        summaryEs:
+          sev === 0
+            ? 'Glándula mamaria sana · Drenaje linfático axilar libre'
+            : `Carcinoma ductal en mama izquierda · Diseminación linfática axilar (${Math.round(sev * 100)} %)`,
+        summaryEn:
+          sev === 0
+            ? 'Healthy mammary gland · Clear axillary lymph drainage'
+            : `Left breast ductal carcinoma · Axillary lymphatic drainage involvement (${Math.round(sev * 100)}%)`,
+      });
+
+    case 'endometriosis-fibroids':
+      return make({
+        endocrine: true,
+        endocrineAxis: 'metabolic',
+        modifiers: { ...base, endocrineSeverity: sev },
+        summaryEs:
+          sev === 0
+            ? 'Útero, trompas y ovarios sanos · Pelvis femenina libre'
+            : `Nódulos miomatosos uterinos e implantes endometriósicos pélvicos activos`,
+        summaryEn:
+          sev === 0
+            ? 'Healthy uterus, tubes & ovaries · Clear female pelvis'
+            : `Uterine fibroid nodules & active pelvic endometriosis implants`,
+      });
+
+    case 'pcos':
+      return make({
+        endocrine: true,
+        endocrineAxis: 'metabolic',
+        modifiers: { ...base, endocrineMode: sev > 0 ? 'diabetes' : 'normal', endocrineSeverity: sev * 0.7 },
+        summaryEs:
+          sev === 0
+            ? 'Ciclo ovulatorio equilibrado · Eje hipófisis–ovario normal'
+            : `Ovarios poliquísticos bilaterales · Anovulación y resistencia a la insulina`,
+        summaryEn:
+          sev === 0
+            ? 'Balanced ovulatory cycle · Normal pituitary–ovarian axis'
+            : `Bilateral polycystic ovaries · Anovulation & insulin resistance`,
+      });
+
+    case 'pregnancy-physiology': {
+      const bpm = Math.round(75 + sev * 20);
+      const rpm = Math.round(15 + sev * 5);
+      return make({
+        circulatory: true,
+        respiratory: sev >= 0.7,
+        bpm,
+        rpm,
+        modifiers: {
+          ...base,
+          arterialFlowScale: 1 + sev * 0.35,
+          contractility: 1 + sev * 0.12,
+        },
+        summaryEs:
+          sev === 0
+            ? 'Estado basal no gestante · Útero intrapélvico (75 LPM)'
+            : `Gestación · Útero en expansión + latido fetal (~145 LPM) + gasto materno +${Math.round(sev * 38)} % (${bpm} LPM)`,
+        summaryEn:
+          sev === 0
+            ? 'Non-pregnant baseline · Intrapelvic uterus (75 BPM)'
+            : `Pregnancy · Gravid uterus + fetal heartbeat (~145 BPM) + maternal output +${Math.round(sev * 38)}% (${bpm} BPM)`,
+      });
+    }
+
+    case 'pediatric-bronchiolitis': {
+      const rpm = Math.round(24 + sev * 22);
+      const bpm = Math.round(102 + sev * 32);
+      return make({
+        respiratory: true,
+        bpm,
+        rpm,
+        modifiers: {
+          ...base,
+          inspRatio: 0.40 - sev * 0.14,
+          lungHyperinflation: sev * 0.42,
+          leftLungScale: 1 - sev * 0.32,
+          rightLungScale: 1 - sev * 0.32,
+          leftAirflowScale: 1 - sev * 0.56,
+          rightAirflowScale: 1 - sev * 0.56,
+        },
+        summaryEs:
+          sev === 0
+            ? 'Ventilación pediátrica basal normal (~24 RPM)'
+            : `Bronquiolitis infantil · Taquipnea (${rpm} RPM), sibilancias y espiración prolongada`,
+        summaryEn:
+          sev === 0
+            ? 'Normal baseline pediatric ventilation (~24 RPM)'
+            : `Pediatric bronchiolitis · Tachypnea (${rpm} RPM), wheezing & prolonged expiration`,
+      });
+    }
+
+    case 'pediatric-vsd': {
+      const bpm = Math.round(102 + sev * 38);
+      const rpm = Math.round(24 + sev * 14);
+      return make({
+        circulatory: true,
+        respiratory: sev >= 0.65,
+        bpm,
+        rpm,
+        modifiers: {
+          ...base,
+          contractility: 1 + sev * 0.15,
+          arterialFlowScale: 1 + sev * 0.28,
+          ischemicSeverity: sev * 0.35,
+        },
+        summaryEs:
+          sev === 0
+            ? 'Tabique ventricular infantil íntegro (~102 LPM)'
+            : `Shunt izquierda–derecha intracardíaco · Hiperaflujo pulmonar y taquicardia pediátrica (${bpm} LPM)`,
+        summaryEn:
+          sev === 0
+            ? 'Intact pediatric ventricular septum (~102 BPM)'
+            : `Intracardiac left-to-right shunt · Pulmonary overcirculation & tachycardia (${bpm} BPM)`,
+      });
+    }
 
     default:
       return null;

@@ -1,3 +1,5 @@
+import type { BodyProfile } from './bodyMorph.js';
+
 export type BrainActivityMode = 'global' | 'vision' | 'language' | 'motor' | 'memory';
 export type EndocrineAxisMode = 'stress' | 'metabolic' | 'thyroid' | 'circadian';
 export type LocomotorMode = 'gait' | 'upper' | 'core' | 'marrow' | 'thermal';
@@ -163,6 +165,7 @@ export type PhysiologySystemKey =
   | 'locomotor';
 
 export interface PhysiologyConfig {
+  bodyProfile: BodyProfile;
   playing: boolean;
   speed: number; // 0.25 .. 2.0
   circulatory: boolean;
@@ -184,6 +187,7 @@ export interface PhysiologyConfig {
 }
 
 export const DEFAULT_PHYSIOLOGY_CONFIG: PhysiologyConfig = {
+  bodyProfile: 'male',
   playing: false,
   speed: 1.0,
   circulatory: false,

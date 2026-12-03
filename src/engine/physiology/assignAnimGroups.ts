@@ -40,6 +40,7 @@ export function buildShaderAnchors(): PhysiologyAnchorsUniforms {
     supraspinatusCenter: o.supraspinatusRight?.center ?? [-0.14, 1.43, 0.02],
     kneeCenter: o.kneeJoint?.center ?? [0, 0.48, 0.05],
     mandibleCenter: o.mandible?.center ?? [0, 1.54, 0.08],
+    thymusCenter: o.thymus?.center ?? [0, 1.36, 0.11],
   };
 }
 
@@ -71,6 +72,7 @@ export function buildMeshAnimGroups(catalog: AtlasCatalog): Uint8Array {
   assignSubtree('muscular', ANIM_GROUP.MUSCLES);
   assignSubtree('insertions', ANIM_GROUP.INSERTIONS);
   assignSubtree('lymphoid', ANIM_GROUP.LYMPHOID);
+  assignSubtree('lymphoid.thymus', ANIM_GROUP.THYMUS);
 
   // === Specialized skeletal micro-articulation & thoracic ribcage override broad skeletal ===
   assignSubtree('skeletal.mandible', ANIM_GROUP.MANDIBLE_OSSICLES);

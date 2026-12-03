@@ -17,6 +17,13 @@ import {
 } from 'three';
 import { LAYER_EFFECTS } from '../atlas/index.js';
 import { ANCHORS_DATA } from './assignAnimGroups.js';
+import {
+  BODY_MORPH_GLSL,
+  BODY_PROFILE_DEFAULTS,
+  BODY_PROFILE_INDEX,
+  morphBodyVec3,
+  type BodyProfile,
+} from './bodyMorph.js';
 import { NORMAL_PATHOLOGY_MODIFIERS, type LymphNodeAnchor, type PathologySimModifiers } from './types.js';
 
 interface LymphPath {
@@ -34,10 +41,13 @@ interface LymphCell {
 
 const lGuideVert = /* glsl */ `
 precision highp float;
+uniform int uBodyProfile;
 out vec2 vUv;
+${BODY_MORPH_GLSL}
 void main() {
   vUv = uv;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vec3 mp = applyBodyProfile(position, uBodyProfile);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(mp, 1.0);
 }
 `;
 
@@ -102,6 +112,7 @@ export class LymphaticEffect {
         blending: AdditiveBlending,
         side: DoubleSide,
         uniforms: {
+          uBodyProfile: { value: 0 },
           uOffset: { value: 0 },
           uColor: { value: new Color('#34d399') },
           uOpacity: { value: 0.48 },
@@ -176,11 +187,14 @@ export class LymphaticEffect {
 
   update(
     dt: number,
-    options: { visible: boolean; showParticles: boolean; showGuides: boolean; pathology?: PathologySimModifiers },
+    options: { visible: boolean; showParticles: boolean; showGuides: boolean; pathology?: PathologySimModifiers; bodyProfile?: BodyProfile },
   ): void {
     this.group.visible = options.visible;
     if (!options.visible) return;
 
+    const bp = options.bodyProfile ?? 'male';
+    const bpIdx = BODY_PROFILE_INDEX[bp];
+    const pScale = BODY_PROFILE_DEFAULTS[bp].particleScale;
     const patho = options.pathology ?? NORMAL_PATHOLOGY_MODIFIERS;
     const isLymphoma = patho.lymphMode === 'lymphoma' && patho.lymphSeverity > 0.05;
     const sev = patho.lymphSeverity;
@@ -193,20 +207,21 @@ export class LymphaticEffect {
 
     if (options.showGuides) {
       for (const mat of this.guides) {
+        mat.uniforms.uBodyProfile!.value = bpIdx;
         mat.uniforms.uOffset!.value = this.clock;
         (mat.uniforms.uColor!.value as Color).set(isLymphoma ? '#f472b6' : '#34d399');
         mat.uniforms.uOpacity!.value = 0.48 * (0.4 + 0.6 * drainScale);
       }
     }
 
-    // Pulse real 3D lymph node beads (swell & turn magenta-rose in lymphoma)
     for (let i = 0; i < this.lymphNodes.length; i++) {
       const n = this.lymphNodes[i]!;
       const pulse = 0.5 + 0.5 * Math.sin(this.clock * 8 + i * 0.9);
       const isSwollenZone = n.zone === 'neck' || n.zone === 'thorax' || n.zone === 'abdomen';
       const swell = isLymphoma && isSwollenZone ? 1 + sev * 1.35 : 1;
-      const s = (0.72 + 0.42 * pulse) * swell;
+      const s = (0.72 + 0.42 * pulse) * swell * pScale;
       _pos.set(...n.pos);
+      morphBodyVec3(_pos, bp);
       _quat.identity();
       _scale.setScalar(s);
       _mat.compose(_pos, _quat, _scale);
@@ -229,10 +244,11 @@ export class LymphaticEffect {
         c.t = (c.t + dt * 0.24 * c.jitter * drainScale) % 1;
         path.curve.getPointAt(c.t, _pos);
         path.curve.getTangentAt(c.t, _tan).normalize();
+        morphBodyVec3(_pos, bp);
         _quat.setFromUnitVectors(_up, _tan);
 
         const edge = Math.min(c.t * 10, (1 - c.t) * 10, 1);
-        _scale.setScalar(c.scale * edge);
+        _scale.setScalar(c.scale * edge * pScale);
         _mat.compose(_pos, _quat, _scale);
         this.cellMesh.setMatrixAt(i, _mat);
 

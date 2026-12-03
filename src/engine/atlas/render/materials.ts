@@ -29,6 +29,7 @@ import {
   type IUniform,
 } from 'three';
 import type { Quality } from '@authorod/svitylo-3d-anatomy-atlas/schema';
+import { BODY_MORPH_GLSL } from '../../physiology/bodyMorph.js';
 
 /** Width of the per-mesh state texture (mesh index -> mode, flags, animGroup). */
 export const STATE_TEXTURE_WIDTH = 256;
@@ -67,6 +68,7 @@ export const ANIM_GROUP = {
   MANDIBLE_OSSICLES: 22,
   JOINTS: 23,
   SKIN_REGIONS: 24,
+  THYMUS: 25,
 } as const;
 
 export type AnimGroupId = (typeof ANIM_GROUP)[keyof typeof ANIM_GROUP];
@@ -109,6 +111,8 @@ export interface PhysiologyShaderState {
   locomotorMode?: number; // 0 gait, 1 upper, 2 core, 3 marrow, 4 thermal
   locomotorPathology?: number; // 0 normal, 1 rotator-cuff, 2 osteoporosis, 3 osteoarthritis, 4 rheumatoid, 5 melanoma
   locomotorSeverity?: number;
+  // Multi-body profile (0 = adult male, 1 = adult female, 2 = child/pediatric)
+  bodyProfile?: number;
 }
 
 export interface PhysiologyAnchorsUniforms {
@@ -125,6 +129,7 @@ export interface PhysiologyAnchorsUniforms {
   supraspinatusCenter?: [number, number, number];
   kneeCenter?: [number, number, number];
   mandibleCenter?: [number, number, number];
+  thymusCenter?: [number, number, number];
 }
 
 const PASS_OPAQUE = 1;
@@ -176,6 +181,8 @@ uniform float uLocomotorActive;
 uniform int uLocomotorMode;
 uniform int uLocomotorPathology;
 uniform float uLocomotorSeverity;
+uniform int uBodyProfile;
+uniform int uGhostBucket;
 
 // Anatomical world-space anchors (meters)
 uniform vec3 uHeartCenter;
@@ -191,6 +198,7 @@ uniform vec3 uPancreasCenter;
 uniform vec3 uSupraspinatusCenter;
 uniform vec3 uKneeCenter;
 uniform vec3 uMandibleCenter;
+uniform vec3 uThymusCenter;
 
 out vec3 vNormal;
 out vec3 vViewPosition;
@@ -198,12 +206,17 @@ out vec3 vWorldPos;
 flat out vec3 vColor;
 flat out float vFlags;
 flat out int vAnimGroup;
+flat out float vMeshOpacity;
+
+${BODY_MORPH_GLSL}
 
 void main() {
   int idx = int(_id.x + 0.5);
   vec4 st = texelFetch(stateTex, ivec2(idx % stateWidth, idx / stateWidth), 0);
   int mode = int(st.r * 255.0 + 0.5);
-  if (mode != PASS_MODE) {
+  int flagsInt = int(st.g * 255.0 + 0.5);
+  int bucket = (flagsInt >> 2) & 3;
+  if (mode != PASS_MODE || (PASS_MODE == 2 && uGhostBucket >= 0 && bucket != uGhostBucket)) {
     gl_Position = vec4(0.0, 0.0, -2.0, 1.0);
     vNormal = vec3(0.0, 0.0, 1.0);
     vViewPosition = vec3(0.0);
@@ -211,12 +224,14 @@ void main() {
     vColor = vec3(0.0);
     vFlags = 0.0;
     vAnimGroup = 0;
+    vMeshOpacity = 0.0;
     return;
   }
 
-  vFlags = st.g * 255.0;
+  vFlags = float(flagsInt & 3);
   int animGroup = int(st.b * 255.0 + 0.5);
   vAnimGroup = animGroup;
+  vMeshOpacity = st.a;
   vColor = texelFetch(paletteTex, ivec2(int(_id.y + 0.5), 0), 0).rgb;
 
   vec3 worldPos = (modelMatrix * vec4(position, 1.0)).xyz;
@@ -406,8 +421,16 @@ void main() {
     }
   }
 
+  // === PEDIATRIC THYMUS PHYSIOLOGICAL ENLARGEMENT ===
+  if (uBodyProfile == 2 && animGroup == 25) {
+    vec3 dt = worldPos - uThymusCenter;
+    worldPos = uThymusCenter + dt * 1.48;
+  }
+
+  // Keep canonical adult worldPos for fragment shader region masks, then morph to active body profile!
   vWorldPos = worldPos;
-  vec4 mvPosition = viewMatrix * vec4(worldPos, 1.0);
+  vec3 morphedPos = applyBodyProfile(worldPos, uBodyProfile);
+  vec4 mvPosition = viewMatrix * vec4(morphedPos, 1.0);
   vViewPosition = -mvPosition.xyz;
   vNormal = normalize(mat3(viewMatrix) * worldNormal);
   gl_Position = projectionMatrix * mvPosition;
@@ -423,6 +446,7 @@ in vec3 vWorldPos;
 flat in vec3 vColor;
 flat in float vFlags;
 flat in int vAnimGroup;
+flat in float vMeshOpacity;
 
 uniform vec3 highlightColor;
 uniform vec3 hoverColor;
@@ -467,6 +491,7 @@ uniform float uLocomotorActive;
 uniform int uLocomotorMode;
 uniform int uLocomotorPathology;
 uniform float uLocomotorSeverity;
+uniform int uBodyProfile;
 
 uniform vec3 uHeartCenter;
 uniform vec3 uBrainCenter;
@@ -785,6 +810,17 @@ void main() {
     }
   }
 
+  // === PEDIATRIC EPIPHYSEAL GROWTH PLATES (PHYSIS) SHADING ===
+  if (uBodyProfile == 2 && vAnimGroup == 21) {
+    // Highlight cartilaginous growth plates near distal/proximal femur, tibia & humerus epiphyses
+    float kneePlate = exp(-pow((vWorldPos.y - 0.51) * 55.0, 2.0)) + exp(-pow((vWorldPos.y - 0.43) * 55.0, 2.0));
+    float hipPlate = exp(-pow((vWorldPos.y - 0.87) * 50.0, 2.0)) * smoothstep(0.05, 0.11, abs(vWorldPos.x));
+    float shoulderPlate = exp(-pow((vWorldPos.y - 1.38) * 55.0, 2.0)) * smoothstep(0.14, 0.21, abs(vWorldPos.x));
+    float wristPlate = exp(-pow((vWorldPos.y - 0.88) * 55.0, 2.0)) * smoothstep(0.22, 0.29, abs(vWorldPos.x));
+    float plateMask = clamp(kneePlate + hipPlate + shoulderPlate + wristPlate, 0.0, 1.0);
+    color += vec3(0.18, 0.88, 0.78) * plateMask * 0.42 * (0.45 + 0.55 * rimView);
+  }
+
   int flags = int(vFlags + 0.5);
   if ((flags & 1) != 0) {
 #ifdef ECONOMY
@@ -798,13 +834,18 @@ void main() {
     color = mix(color, hoverColor, 0.24);
   }
 #if PASS_MODE == 2
+  bool hasCustomOp = vMeshOpacity > 0.002;
+  float effOp = hasCustomOp ? vMeshOpacity : ghostOpacity;
   #ifdef ECONOMY
-  float alpha = ghostOpacity;
+  float alpha = effOp;
   #else
-  float fresnel = pow(1.0 - abs(dot(n, v)), 1.6);
-  float alpha = clamp(ghostOpacity * (0.35 + 1.1 * fresnel), 0.02, 0.95);
+  float fresnel = pow(1.0 - abs(dot(n, v)), 1.55);
+  float alpha = hasCustomOp
+    ? clamp(effOp * (0.58 + 0.62 * fresnel), 0.03, 0.96)
+    : clamp(ghostOpacity * (0.35 + 1.1 * fresnel), 0.02, 0.95);
   #endif
-  fragColor = vec4(mix(color, ghostTint, 0.28), alpha);
+  float tintMix = hasCustomOp ? (1.0 - effOp) * 0.20 : 0.28;
+  fragColor = vec4(mix(color, ghostTint, tintMix), alpha);
 #else
   fragColor = vec4(color, 1.0);
 #endif
@@ -914,6 +955,8 @@ export class AtlasMaterials {
       uLocomotorMode: { value: 0 },
       uLocomotorPathology: { value: 0 },
       uLocomotorSeverity: { value: 0 },
+      uBodyProfile: { value: 0 },
+      uGhostBucket: { value: -1 },
       // Anatomical anchors (defaults overridden from physiologyAnchors.json)
       uHeartCenter: { value: new Vector3(0.0207, 1.2921, 0.0816) },
       uLeftLungAnchor: { value: new Vector3(0.032, 1.32, 0.045) },
@@ -928,6 +971,7 @@ export class AtlasMaterials {
       uSupraspinatusCenter: { value: new Vector3(-0.14, 1.43, 0.02) },
       uKneeCenter: { value: new Vector3(0.0, 0.48, 0.05) },
       uMandibleCenter: { value: new Vector3(0.0, 1.54, 0.08) },
+      uThymusCenter: { value: new Vector3(0.0, 1.36, 0.11) },
     };
 
     this.opaque = this.create(PASS_OPAQUE, {});
@@ -982,10 +1026,15 @@ export class AtlasMaterials {
     if (colors.ghostTint) (this.uniforms.ghostTint!.value as Color).copy(displayColor(colors.ghostTint));
   }
 
-  setMeshState(mesh: number, mode: number, flags: number): void {
+  setMeshState(mesh: number, mode: number, flags: number, opacityByte = 0): void {
     const o = mesh * 4;
     this.stateData[o] = mode;
     this.stateData[o + 1] = flags;
+    this.stateData[o + 3] = opacityByte;
+  }
+
+  setGhostBucket(bucket: number): void {
+    this.uniforms.uGhostBucket!.value = bucket;
   }
 
   /** Assigns a GPU physiological animation group (stored in channel B of stateTex). */
@@ -1010,6 +1059,7 @@ export class AtlasMaterials {
     if (anchors.supraspinatusCenter) (this.uniforms.uSupraspinatusCenter!.value as Vector3).set(...anchors.supraspinatusCenter);
     if (anchors.kneeCenter) (this.uniforms.uKneeCenter!.value as Vector3).set(...anchors.kneeCenter);
     if (anchors.mandibleCenter) (this.uniforms.uMandibleCenter!.value as Vector3).set(...anchors.mandibleCenter);
+    if (anchors.thymusCenter) (this.uniforms.uThymusCenter!.value as Vector3).set(...anchors.thymusCenter);
   }
 
   setPhysiologyState(state: PhysiologyShaderState): void {
@@ -1049,6 +1099,13 @@ export class AtlasMaterials {
     this.uniforms.uLocomotorMode!.value = state.locomotorMode ?? 0;
     this.uniforms.uLocomotorPathology!.value = state.locomotorPathology ?? 0;
     this.uniforms.uLocomotorSeverity!.value = state.locomotorSeverity ?? 0;
+    if (state.bodyProfile !== undefined) {
+      this.uniforms.uBodyProfile!.value = state.bodyProfile;
+    }
+  }
+
+  setBodyProfile(profileIndex: number): void {
+    this.uniforms.uBodyProfile!.value = profileIndex;
   }
 
   commit(): void {

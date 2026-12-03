@@ -18,6 +18,13 @@ import {
 import { LAYER_EFFECTS } from '../atlas/index.js';
 import { ANCHORS_DATA } from './assignAnimGroups.js';
 import {
+  BODY_MORPH_GLSL,
+  BODY_PROFILE_DEFAULTS,
+  BODY_PROFILE_INDEX,
+  morphBodyVec3,
+  type BodyProfile,
+} from './bodyMorph.js';
+import {
   NORMAL_PATHOLOGY_MODIFIERS,
   type BrainActivityMode,
   type BrainNodeAnchor,
@@ -52,13 +59,15 @@ in float aPhase;
 in float aArcT;
 in float aWeight;
 uniform float uTime;
+uniform int uBodyProfile;
 out float vIntensity;
+${BODY_MORPH_GLSL}
 void main() {
-  // Fast traveling synaptic burst along each connectome arc
   float wave = fract(aArcT - uTime * (1.2 + 0.5 * aPhase) + aPhase * 3.7);
   float pulse = exp(-pow((wave - 0.5) / 0.14, 2.0));
   vIntensity = (0.14 + 0.95 * pulse) * aWeight;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vec3 mp = applyBodyProfile(position, uBodyProfile);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(mp, 1.0);
 }
 `;
 
@@ -254,6 +263,7 @@ export class NervousEffect {
       blending: AdditiveBlending,
       uniforms: {
         uTime: { value: 0 },
+        uBodyProfile: { value: 0 },
         uColorA: { value: new Color('#38bdf8') },
         uColorB: { value: new Color('#fde047') },
       },
@@ -334,11 +344,14 @@ export class NervousEffect {
   update(
     dt: number,
     mode: BrainActivityMode,
-    options: { visible: boolean; showParticles: boolean; showGuides: boolean; pathology?: PathologySimModifiers },
+    options: { visible: boolean; showParticles: boolean; showGuides: boolean; pathology?: PathologySimModifiers; bodyProfile?: BodyProfile },
   ): void {
     this.group.visible = options.visible;
     if (!options.visible) return;
 
+    const bp = options.bodyProfile ?? 'male';
+    const bpIdx = BODY_PROFILE_INDEX[bp];
+    const pScale = BODY_PROFILE_DEFAULTS[bp].particleScale;
     const patho = options.pathology ?? NORMAL_PATHOLOGY_MODIFIERS;
     const nMode = patho.neuralMode;
     const sev = patho.neuralSeverity;
@@ -373,8 +386,9 @@ export class NervousEffect {
         ? 0.5 + 0.5 * Math.sin(this.simTime * 11.5 + (i % 3) * 0.4)
         : 0.5 + 0.5 * Math.sin(this.simTime * (4.2 + (i % 5) * 0.9) + i * 1.7);
       const fire = Math.pow(osc, isStorm ? 1.4 : 2.2) * w;
-      const s = Math.max(0.18, 0.48 + 1.15 * fire);
+      const s = Math.max(0.18, 0.48 + 1.15 * fire) * pScale;
       _pos.set(...n.pos);
+      morphBodyVec3(_pos, bp);
       _quat.identity();
       _scale.setScalar(s);
       _mat.compose(_pos, _quat, _scale);
@@ -396,6 +410,7 @@ export class NervousEffect {
     // 2. Update connectome arc activity weights & shader clock
     if (options.showGuides) {
       this.arcMat.uniforms.uTime!.value = this.simTime;
+      this.arcMat.uniforms.uBodyProfile!.value = bpIdx;
       const cA = this.arcMat.uniforms.uColorA!.value as Color;
       const cB = this.arcMat.uniforms.uColorB!.value as Color;
       if (nMode === 'epilepsy' && sev > 0.05) {
@@ -473,11 +488,12 @@ export class NervousEffect {
 
         tr.curve.getPointAt(sp.t, _pos);
         tr.curve.getTangentAt(sp.t, _tan).normalize();
+        morphBodyVec3(_pos, bp);
         if (sp.direction < 0) _tan.negate();
         _quat.setFromUnitVectors(_up, _tan);
 
         const edge = Math.min(sp.t * 10, (1 - sp.t) * 10, 1);
-        const s = sp.scale * edge * (0.55 + 0.65 * w) * dropout;
+        const s = sp.scale * edge * (0.55 + 0.65 * w) * dropout * pScale;
         _scale.set(s, s * 1.15, s);
         _mat.compose(_pos, _quat, _scale);
         this.sparkMesh.setMatrixAt(i, _mat);

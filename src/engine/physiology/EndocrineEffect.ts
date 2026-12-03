@@ -19,6 +19,13 @@ import {
 import { LAYER_EFFECTS } from '../atlas/index.js';
 import { ANCHORS_DATA } from './assignAnimGroups.js';
 import {
+  BODY_MORPH_GLSL,
+  BODY_PROFILE_DEFAULTS,
+  BODY_PROFILE_INDEX,
+  morphBodyVec3,
+  type BodyProfile,
+} from './bodyMorph.js';
+import {
   NORMAL_PATHOLOGY_MODIFIERS,
   type EndocrineAxisMode,
   type PathologySimModifiers,
@@ -47,10 +54,13 @@ const AXIS_COLORS: Record<EndocrineAxisMode, string> = {
 
 const hGuideVert = /* glsl */ `
 precision highp float;
+uniform int uBodyProfile;
 out vec2 vUv;
+${BODY_MORPH_GLSL}
 void main() {
   vUv = uv;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vec3 mp = applyBodyProfile(position, uBodyProfile);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(mp, 1.0);
 }
 `;
 
@@ -86,7 +96,7 @@ export class EndocrineEffect {
   private readonly packets: HormonePacket[] = [];
   private readonly packetMesh: InstancedMesh;
   private readonly guides: { axis: EndocrineAxisMode; mat: ShaderMaterial }[] = [];
-  private readonly glandHalos: { id: string; axes: EndocrineAxisMode[]; mesh: Mesh; mat: MeshBasicMaterial; baseRadius: number }[] = [];
+  private readonly glandHalos: { id: string; key: string; axes: EndocrineAxisMode[]; mesh: Mesh; mat: MeshBasicMaterial; baseRadius: number }[] = [];
   private clock = 0;
 
   constructor() {
@@ -116,6 +126,7 @@ export class EndocrineEffect {
         blending: AdditiveBlending,
         side: DoubleSide,
         uniforms: {
+          uBodyProfile: { value: 0 },
           uOffset: { value: 0 },
           uColor: { value: p.color.clone() },
           uOpacity: { value: 0.5 },
@@ -203,7 +214,7 @@ export class EndocrineEffect {
       hMesh.scale.setScalar(spec.radius);
       hMesh.renderOrder = 1;
       this.group.add(hMesh);
-      this.glandHalos.push({ id: spec.id, axes: spec.axes, mesh: hMesh, mat: hMat, baseRadius: spec.radius });
+      this.glandHalos.push({ id: spec.id, key: spec.key, axes: spec.axes, mesh: hMesh, mat: hMat, baseRadius: spec.radius });
     }
 
     markLayer(this.group, LAYER_EFFECTS);
@@ -212,11 +223,14 @@ export class EndocrineEffect {
   update(
     dt: number,
     axis: EndocrineAxisMode,
-    options: { visible: boolean; showParticles: boolean; showGuides: boolean; pathology?: PathologySimModifiers },
+    options: { visible: boolean; showParticles: boolean; showGuides: boolean; pathology?: PathologySimModifiers; bodyProfile?: BodyProfile },
   ): void {
     this.group.visible = options.visible;
     if (!options.visible) return;
 
+    const bp = options.bodyProfile ?? 'male';
+    const bpIdx = BODY_PROFILE_INDEX[bp];
+    const pScale = BODY_PROFILE_DEFAULTS[bp].particleScale;
     const patho = options.pathology ?? NORMAL_PATHOLOGY_MODIFIERS;
     const mode = patho.endocrineMode;
     const sev = patho.endocrineSeverity;
@@ -225,8 +239,9 @@ export class EndocrineEffect {
     this.packetMesh.visible = options.showParticles;
     this.clock += dt * 0.44;
 
-    // Pulse active axis glands
     for (const h of this.glandHalos) {
+      const anchor = ANCHORS_DATA.organs[h.key];
+      if (anchor) { _pos.set(...anchor.center); morphBodyVec3(_pos, bp); h.mesh.position.copy(_pos); }
       const isActive = h.axes.includes(axis);
       const pulse = 0.85 + 0.35 * Math.sin(this.clock * 9 + h.baseRadius * 40);
       let extraScale = 1.0;
@@ -242,12 +257,13 @@ export class EndocrineEffect {
         h.mat.color.set('#f87171');
       }
 
-      h.mesh.scale.setScalar(h.baseRadius * pulse * extraScale);
+      h.mesh.scale.setScalar(h.baseRadius * pulse * extraScale * pScale);
       h.mat.opacity = op;
     }
 
     if (options.showGuides) {
       for (const g of this.guides) {
+        g.mat.uniforms.uBodyProfile!.value = bpIdx;
         const active = g.axis === axis;
         g.mat.uniforms.uOffset!.value = this.clock * (active ? 1.15 : 0.45);
         const op = active ? 0.62 : 0.10;
@@ -277,10 +293,11 @@ export class EndocrineEffect {
         pt.t = (pt.t + dt * speed) % 1;
         path.curve.getPointAt(pt.t, _pos);
         path.curve.getTangentAt(pt.t, _tan).normalize();
+        morphBodyVec3(_pos, bp);
         _quat.setFromUnitVectors(_up, _tan);
 
         const edge = Math.min(pt.t * 10, (1 - pt.t) * 10, 1);
-        _scale.setScalar(pt.scale * edge * vis);
+        _scale.setScalar(pt.scale * edge * vis * pScale);
         _mat.compose(_pos, _quat, _scale);
         this.packetMesh.setMatrixAt(i, _mat);
 

@@ -18,6 +18,13 @@ import {
 } from 'three';
 import { LAYER_EFFECTS } from '../atlas/index.js';
 import { ANCHORS_DATA } from './assignAnimGroups.js';
+import {
+  BODY_MORPH_GLSL,
+  BODY_PROFILE_DEFAULTS,
+  BODY_PROFILE_INDEX,
+  morphBodyVec3,
+  type BodyProfile,
+} from './bodyMorph.js';
 import { NORMAL_PATHOLOGY_MODIFIERS, type PathologySimModifiers } from './types.js';
 
 export interface BladderSample {
@@ -58,10 +65,13 @@ interface UrinaryParticle {
 
 const uGuideVert = /* glsl */ `
 precision highp float;
+uniform int uBodyProfile;
 out vec2 vUv;
+${BODY_MORPH_GLSL}
 void main() {
   vUv = uv;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vec3 mp = applyBodyProfile(position, uBodyProfile);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(mp, 1.0);
 }
 `;
 
@@ -135,6 +145,7 @@ export class UrinaryEffect {
         blending: AdditiveBlending,
         side: DoubleSide,
         uniforms: {
+          uBodyProfile: { value: 0 },
           uOffset: { value: 0 },
           uColor: { value: p.color.clone() },
           uOpacity: { value: baseOpacity },
@@ -247,11 +258,14 @@ export class UrinaryEffect {
   update(
     dt: number,
     bladder: BladderSample,
-    options: { visible: boolean; showParticles: boolean; showGuides: boolean; pathology?: PathologySimModifiers },
+    options: { visible: boolean; showParticles: boolean; showGuides: boolean; pathology?: PathologySimModifiers; bodyProfile?: BodyProfile },
   ): void {
     this.group.visible = options.visible;
     if (!options.visible) return;
 
+    const bp = options.bodyProfile ?? 'male';
+    const bpIdx = BODY_PROFILE_INDEX[bp];
+    const pScale = BODY_PROFILE_DEFAULTS[bp].particleScale;
     const patho = options.pathology ?? NORMAL_PATHOLOGY_MODIFIERS;
     const mode = patho.urinaryMode;
     const sev = patho.urinarySeverity;
@@ -261,23 +275,27 @@ export class UrinaryEffect {
     this.particleMesh.visible = options.showParticles;
     this.clock += dt * 0.48 * gfrScale;
 
-    // Kidney filtration pulse & bladder volume glow
-    const kPulse = 0.88 + 0.16 * Math.sin(this.clock * 8);
+    const kPulse = (0.88 + 0.16 * Math.sin(this.clock * 8)) * pScale;
+    _pos.set(...(ANCHORS_DATA.organs.kidneyLeft?.center ?? [0.055, 1.11, 0.025])); morphBodyVec3(_pos, bp); this.kidneyGlowL.position.copy(_pos);
+    _pos.set(...(ANCHORS_DATA.organs.kidneyRight?.center ?? [-0.055, 1.10, 0.025])); morphBodyVec3(_pos, bp); this.kidneyGlowR.position.copy(_pos);
     this.kidneyGlowL.scale.setScalar(kPulse);
     this.kidneyGlowR.scale.setScalar(kPulse);
     this.kidneyMat.opacity = 0.06 + 0.18 * gfrScale;
 
-    this.bladderGlow.scale.setScalar(0.55 + 0.72 * bladder.fill);
+    _pos.set(...(ANCHORS_DATA.organs.bladder?.center ?? [0, 0.88, 0.08])); morphBodyVec3(_pos, bp); this.bladderGlow.position.copy(_pos);
+    this.bladderGlow.scale.setScalar((0.55 + 0.72 * bladder.fill) * pScale);
     this.bladderMat.opacity = 0.08 + 0.24 * bladder.fill;
 
-    // Show kidney stone in right ureter
     this.stoneMesh.visible = mode === 'kidney-stones' && sev > 0.05;
     if (this.stoneMesh.visible) {
-      this.stoneMesh.scale.setScalar(0.45 + sev * 0.95);
+      const lu = this.paths.find((p) => p.id === 'ureterLeft');
+      if (lu) { lu.curve.getPointAt(0.45, _pos); morphBodyVec3(_pos, bp); this.stoneMesh.position.copy(_pos); }
+      this.stoneMesh.scale.setScalar((0.45 + sev * 0.95) * pScale);
     }
 
     if (options.showGuides) {
       for (const g of this.guides) {
+        g.mat.uniforms.uBodyProfile!.value = bpIdx;
         if (g.kind === 'urethra') {
           g.mat.uniforms.uOffset!.value = this.clock * 2.2;
           g.mat.uniforms.uOpacity!.value = bladder.voidFlow * 0.72;
@@ -311,10 +329,11 @@ export class UrinaryEffect {
         pt.t = (pt.t + dt * speed) % 1;
         path.curve.getPointAt(pt.t, _pos);
         path.curve.getTangentAt(pt.t, _tan).normalize();
+        morphBodyVec3(_pos, bp);
         _quat.setFromUnitVectors(_up, _tan);
 
         const edge = Math.min(pt.t * 10, (1 - pt.t) * 10, 1);
-        _scale.setScalar(pt.scale * edge * vis);
+        _scale.setScalar(pt.scale * edge * vis * pScale);
         _mat.compose(_pos, _quat, _scale);
         this.particleMesh.setMatrixAt(i, _mat);
 
